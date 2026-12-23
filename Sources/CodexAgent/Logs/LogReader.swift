@@ -63,6 +63,22 @@ struct LogReader: Sendable {
     /// Everything that stands still right now.
     var stops: [LoggedStop] { StopFinder(logs: logs).stops() }
 
+    /// Conversations of the desktop app that have nothing to do, the last used one first. Not those the user has
+    /// interrupted: Codex leaves their queue alone.
+    var idle: [Conversation] {
+        logs.values
+            .filter { $0.isMain && $0.head.origin == .desktop }
+            .compactMap { log in
+                guard let turn = log.ownTurn else { return nil }
+                switch turn.end {
+                case .completed, .failed: break
+                case .running, .aborted, .outOfQuota: return nil
+                }
+                return Conversation(id: log.head.id, title: names.title(of: log.head.id, folder: log.head.folder), lastUsed: turn.writtenAt)
+            }
+            .sorted { ($0.lastUsed, $0.id) > ($1.lastUsed, $1.id) }
+    }
+
     private mutating func read(_ path: String, _ stamp: FileStamp) {
         var file = files[path] ?? File(stamp: stamp)
         guard files[path] == nil || file.stamp != stamp || file.log == nil else { return }
@@ -101,7 +117,7 @@ struct LogReader: Sendable {
         var events: [LogEvent] = []
 
         let turns = logs.values
-            .filter { $0.head.parent == nil && $0.head.family == nil && !$0.head.isHelper && $0.head.origin != .other }
+            .filter { $0.isMain && $0.head.origin != .other }
             .compactMap { log in log.ownTurn.map { (log.head.id, $0) } }
             .sorted { ($0.1.writtenAt, $0.0) < ($1.1.writtenAt, $1.0) }
         for (conversation, turn) in turns where toldTurns[conversation] != turn {

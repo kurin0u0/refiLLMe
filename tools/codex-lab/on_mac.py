@@ -105,6 +105,10 @@ def run(lab, app, pictures):
     check(lab.sent(conversation) == 1, f"{lab.sent(conversation)} messages instead of 1")
     print("continued once, and the Mac may sleep again")
 
+    with open(os.path.join(LIST, "refillme.log"), encoding="utf-8") as file:
+        log = file.read()
+    check("done continued" in log and "garden" not in log and conversation not in log, "the log is not as it should be:\n" + log)
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -123,7 +127,7 @@ def main():
             print(output("pmset", "-g", "assertions"))
             take_picture(options.pictures, "failure")
             for name in sorted(os.listdir(LIST)):
-                if name.endswith(".json"):
+                if name.endswith((".json", ".log")):
                     print(name, open(os.path.join(LIST, name), encoding="utf-8").read())
             raise
         finally:

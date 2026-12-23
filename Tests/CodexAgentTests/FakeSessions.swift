@@ -61,13 +61,15 @@ enum L {
 
     static func meta(
         _ id: String, at seconds: Double = 0, originator: String? = "Codex Desktop", source: String = #""vscode""#,
-        threadSource: String? = nil, parent: String? = nil, family: String? = nil, folder: String = "/tmp/made-up/garden"
+        threadSource: String? = nil, parent: String? = nil, family: String? = nil, folder: String = "/tmp/made-up/garden",
+        version: String? = nil
     ) -> String {
         var fields = [#""session_id":"\#(family ?? id)""#, #""id":"\#(id)""#, #""timestamp":"\#(stamp(seconds))""#, #""cwd":"\#(folder)""#]
         if let originator { fields.append(#""originator":"\#(originator)""#) }
         fields.append(#""source":\#(source)"#)
         if let threadSource { fields.append(#""thread_source":"\#(threadSource)""#) }
         if let parent { fields.append(#""parent_thread_id":"\#(parent)""#) }
+        if let version { fields.append(#""cli_version":"\#(version)""#) }
         return line(seconds, "session_meta", "{" + fields.joined(separator: ",") + "}")
     }
 

@@ -237,6 +237,27 @@ struct OneConversationTests {
         #expect(events.count == 2)
     }
 
+    @Test("10.2: conversations with nothing to do, the last used one first")
+    func idle() throws {
+        let sessions = try FakeSessions()
+        let turns: [(String, String, [String])] = [
+            ("completed", "Codex Desktop", [L.completed("t", at: 20)]), ("failed", "Codex Desktop", [L.completed("t", at: 30, error: #""other""#)]),
+            ("running", "Codex Desktop", []), ("stopped", "Codex Desktop", [L.aborted("t", at: 20)]),
+            ("exhausted", "Codex Desktop", [L.outOfQuota("t", at: 20)]), ("terminal", "codex_exec", [L.completed("t", at: 20)]),
+        ]
+        for (id, originator, end) in turns {
+            try sessions.write(id, [L.meta(id, originator: originator), L.started("t-" + id, at: 10)] + end.map { $0.replacing(#""t""#, with: "\"t-\(id)\"") })
+        }
+        try sessions.write("sub", [L.subtask("sub", of: "completed"), L.started("t-sub", at: 10), L.completed("t-sub", at: 40)])
+        try sessions.setNames([#"{"id":"failed","thread_name":"Moss"}"#])
+        var reader = sessions.reader()
+        _ = reader.scan(now: FakeSessions.start + 100)
+        #expect(reader.idle == [
+            Conversation(id: "failed", title: "Moss", lastUsed: FakeSessions.start + 30),
+            Conversation(id: "completed", title: "garden", lastUsed: FakeSessions.start + 20),
+        ])
+    }
+
     @Test("L11: names, renames, and the folder when there is none")
     func names() throws {
         let fake = try FakeSessions()

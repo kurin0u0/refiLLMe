@@ -11,7 +11,7 @@ Your coding agent is halfway through a job when the 5-hour limit runs out. In th
 refiLLMe is a free, open-source Mac menu bar app that does it for both.
 
 > [!IMPORTANT]
-> **There is nothing to download yet.** The plan is written and the key steps work on a real Mac, so the app comes next. To hear about the first build, choose **Watch → Custom → Releases** at the top of this page.
+> **There is nothing to download yet.** The Codex half is written and will now be tried out on a Mac in daily use. Antigravity comes after that. To hear about the first build, choose **Watch → Custom → Releases** at the top of this page.
 
 <img src="docs/images/panel.en.webp" width="880" alt="Mock-up of the menu bar panel: two conversations waiting for the reset, one weekly limit with a Continue after reset button, and recent results">
 

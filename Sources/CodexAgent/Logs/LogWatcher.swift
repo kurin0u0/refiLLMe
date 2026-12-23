@@ -47,6 +47,8 @@ actor LogWatcher {
         #endif
     }
 
+    func idleConversations() -> [Conversation] { reader.idle }
+
     private func scan() {
         reader.scan(now: now()).forEach { report.yield($0) }
         if !isCaughtUp {

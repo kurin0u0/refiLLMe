@@ -86,20 +86,28 @@ public final class CodexConnector: AgentConnector {
     }
 
     public func movedOn(_ conversation: String, from turn: String, since: Date) async -> MovedOnAnswer {
-        struct Parameters: Encodable {
-            var threadId: String
-            var limit = 1
-            var sortDirection = "desc"
-            var itemsView = "notLoaded"
-        }
         do {
-            return try await talk(limit: options.questionLimit) { server in
-                try await server.ask("thread/turns/list", Parameters(threadId: conversation), for: TurnList.self)
-            }.answer(from: turn, since: since)
+            return try await turns(of: conversation).answer(from: turn, since: since)
         } catch {
             return .unreadable(Self.text(error))
         }
     }
+
+    public func lastTurn(of conversation: String) async -> LastTurn {
+        do {
+            return try await turns(of: conversation).last
+        } catch {
+            return .unreadable(Self.text(error))
+        }
+    }
+
+    private func turns(of conversation: String) async throws -> TurnList {
+        try await talk(limit: options.questionLimit) { server in
+            try await server.ask("thread/turns/list", TurnList.Question(threadId: conversation), for: TurnList.self)
+        }
+    }
+
+    public func idleConversations() async -> [Conversation] { await watcher.idleConversations() }
 
     // MARK: - Sending
 
@@ -142,10 +150,6 @@ public final class CodexConnector: AgentConnector {
     }
 
     public func withdraw(_ item: String?, from conversation: String) async -> WithdrawResult {
-        struct Parameters: Encodable {
-            var threadId: String
-            var queuedSubmissionId: String
-        }
         do {
             return try await talk(isExperimental: true, limit: options.questionLimit) { server in
                 var items = try await Self.ourItems(in: conversation, server)
@@ -153,7 +157,7 @@ public final class CodexConnector: AgentConnector {
                 var result = WithdrawResult.gone
                 for item in items {
                     let answer = try await server.ask(
-                        "thread/queue/delete", Parameters(threadId: conversation, queuedSubmissionId: item), for: QueueDeletion.self
+                        "thread/queue/delete", QueueDeletion.Question(threadId: conversation, queuedSubmissionId: item), for: QueueDeletion.self
                     )
                     if answer.deleted { result = .withdrawn }
                 }
@@ -165,14 +169,10 @@ public final class CodexConnector: AgentConnector {
     }
 
     private static func ourItems(in conversation: String, _ server: AppServer) async throws -> [String] {
-        struct Parameters: Encodable {
-            var threadId: String
-            var cursor: String?
-        }
         var items: [String] = []
         var cursor: String?
         repeat {
-            let page = try await server.ask("thread/queue/list", Parameters(threadId: conversation, cursor: cursor), for: QueueList.self)
+            let page = try await server.ask("thread/queue/list", QueueList.Question(threadId: conversation, cursor: cursor), for: QueueList.self)
             items += page.data.filter(\.isOurs).map(\.id)
             cursor = page.nextCursor
         } while cursor != nil

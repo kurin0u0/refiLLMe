@@ -5,6 +5,7 @@ import SwiftUI
 /// Codex and Antigravity: how they are doing, and who looks after them.
 struct AgentsSection: View {
     let model: AppModel
+    var offersTest = false
 
     private var texts: Texts { model.texts }
     private var agents: [AgentContent] {
@@ -21,6 +22,7 @@ struct AgentsSection: View {
                         if agent.isLeftToOther {
                             Button(texts(.takeOver)) { model.change { $0.unmanaged.remove(agent.id) } }
                         }
+                        if offersTest, agent.canBeTested { TestButton(agent: agent.id, model: model) }
                     }
                 } label: {
                     Text(verbatim: agent.name)
@@ -147,6 +149,31 @@ struct LoginItemRow: View {
         .disabled(status == .impossible)
         if status == .needsApproval {
             Button(texts(.openSystemSettings)) { LoginItem.openSystemSettings() }
+        }
+    }
+}
+
+/// Saves the log where the user wants it.
+struct LogRow: View {
+    let model: AppModel
+
+    var body: some View {
+        LabeledContent {
+            Button(model.texts(.exportLog), action: export)
+        } label: {
+            Text(model.texts(.log))
+            Text(model.texts(.logDetail))
+        }
+    }
+
+    private func export() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = model.texts(.logFile) + ".txt"
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        do {
+            try Data(model.logReport.utf8).write(to: file)
+        } catch {
+            NSAlert(error: error).runModal()
         }
     }
 }

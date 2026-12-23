@@ -35,19 +35,23 @@ public actor Runner {
         public var message: @Sendable (Agent) -> String
         public var notify: @Sendable (Notice) -> Void
         public var changed: @Sendable (Snapshot) -> Void
+        /// Told what happens, one line at a time. Without names or anything from a conversation.
+        public var log: @Sendable (String) -> Void
 
         public init(
             now: @escaping @Sendable () -> Date = { Date() },
             surroundings: @escaping @Sendable () -> Surroundings = { Surroundings() },
             message: @escaping @Sendable (Agent) -> String,
             notify: @escaping @Sendable (Notice) -> Void = { _ in },
-            changed: @escaping @Sendable (Snapshot) -> Void = { _ in }
+            changed: @escaping @Sendable (Snapshot) -> Void = { _ in },
+            log: @escaping @Sendable (String) -> Void = { _ in }
         ) {
             self.now = now
             self.surroundings = surroundings
             self.message = message
             self.notify = notify
             self.changed = changed
+            self.log = log
         }
     }
 
@@ -96,9 +100,11 @@ public actor Runner {
     }
 
     public func handle(_ event: Event) {
+        let before = engine
         engine.surroundings = hooks.surroundings()
         let effects = engine.handle(event, now: hooks.now())
         save()
+        log(event, effects, since: before)
         effects.forEach(perform)
         setTimer()
         let new = snapshot
@@ -110,13 +116,32 @@ public actor Runner {
 
     /// Whatever could not be written is tried again with the next event.
     private func save() {
+        let wasSaved = isSaved
         isSaved = true
-        if engine.settings != savedSettings {
-            do { try store.save(engine.settings); savedSettings = engine.settings } catch { isSaved = false }
+        do {
+            if engine.settings != savedSettings { try store.save(engine.settings); savedSettings = engine.settings }
+        } catch { isSaved = false }
+        do {
+            if engine.state != savedState { try store.save(engine.state); savedState = engine.state }
+        } catch { isSaved = false }
+        if isSaved != wasSaved { hooks.log(isSaved ? "saved again" : "could not be saved") }
+    }
+
+    private func log(_ event: Event, _ effects: [Effect], since before: Engine) {
+        if lastSnapshot == nil || engine.surroundings != before.surroundings { hooks.log(LogText.surroundings(engine.surroundings)) }
+        let isOurs = switch event {
+        // Conversations that never stopped are none of our business.
+        case .turnStarted(_, let conversation, _), .turnEnded(_, let conversation, _):
+            engine.state.records.contains { $0.stop.conversation == conversation }
+        default: true
         }
-        if engine.state != savedState {
-            do { try store.save(engine.state); savedState = engine.state } catch { isSaved = false }
+        if isOurs, let text = LogText.event(event) { hooks.log(text) }
+        let old = Dictionary(before.state.records.map { ($0.stop.id, LogText.record($0)) }) { $1 }
+        for record in engine.state.records {
+            let text = LogText.record(record)
+            if old[record.stop.id] != text { hooks.log(text) }
         }
+        for effect in effects { hooks.log(LogText.effect(effect)) }
     }
 
     /// What quitting would leave behind.

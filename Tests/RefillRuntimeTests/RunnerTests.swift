@@ -59,6 +59,9 @@ private actor FakeAgent: AgentConnector {
     func wake(_ conversation: String, quietly: Bool) async {
         calls.append("wake \(conversation) \(quietly)")
     }
+
+    func idleConversations() async -> [Conversation] { [] }
+    func lastTurn(of conversation: String) async -> LastTurn { .none }
 }
 
 private final class Box<Value: Sendable>: @unchecked Sendable {

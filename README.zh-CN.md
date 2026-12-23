@@ -11,7 +11,7 @@ Agent 干到一半，5 小时额度用完了。在 Claude Code 桌面版里勾�
 refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩都补上。
 
 > [!IMPORTANT]
-> **现在还没有能下载的版本。** 方案写好了，关键的几步也在 Mac 上测通了，接下来写 App。想在第一版出来时收到通知，点页面上方的 **Watch → Custom → Releases**。
+> **现在还没有能下载的版本。** Codex 这一半写好了，接下来在日常用的 Mac 上验收，然后做 Antigravity。想在第一版出来时收到通知，点页面上方的 **Watch → Custom → Releases**。
 
 <img src="docs/images/panel.zh-CN.webp" width="880" alt="菜单栏面板示意图：两个对话在等重置，一个周额度用完的对话带「重置后继续」按钮，下面是最近的结果">
 

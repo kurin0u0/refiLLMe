@@ -1,0 +1,142 @@
+import Foundation
+import RefillCore
+
+/// Sends one harmless message to a conversation the user has picked, and follows it until the answer is there.
+/// Goes the same way as a real one, only without the list.
+public struct ConnectionTest: Sendable {
+    public enum Step: Int, CaseIterable, Comparable, Sendable {
+        case quota
+        case send
+        case start
+        case answer
+
+        public static func < (one: Step, other: Step) -> Bool { one.rawValue < other.rawValue }
+    }
+
+    public enum Trouble: Equatable, Sendable {
+        case exhausted(until: Date)
+        case quotaUnreadable
+        case conversationUnreadable
+        /// The conversation is at work, so the message would have to wait.
+        case busy
+        case notSent
+        /// Queued, but nothing came of it. It has been taken back, or not.
+        case notStarted(isTakenBack: Bool)
+        case failed
+        case stoppedByUser
+        case tooSlow
+        case cancelled
+    }
+
+    public enum Progress: Equatable, Sendable {
+        case at(Step)
+        case passed(after: TimeInterval)
+        case stuck(at: Step, Trouble)
+    }
+
+    /// For everything together.
+    public var limit: TimeInterval = 180
+    /// Kept free at the end, to take the message back.
+    public var reserve: TimeInterval = 15
+    public var interval: Duration = .seconds(2)
+    /// The same waits as for a real message.
+    public var timing = Timing()
+    public var now: @Sendable () -> Date = { Date() }
+
+    public init() {}
+
+    /// - Parameter isWanted: Asked again and again. Once it is not, the message is taken back if it has not begun to run.
+    public func run(
+        _ message: String, in conversation: String, through agent: any AgentConnector,
+        isWanted: @Sendable () async -> Bool = { true }, report: @Sendable (Progress) -> Void
+    ) async {
+        let began = now()
+        report(.at(.quota))
+        switch await agent.quota() {
+        case .available: break
+        case .exhausted(_, let resetsAt): return report(.stuck(at: .quota, .exhausted(until: resetsAt)))
+        case .unreadable: return report(.stuck(at: .quota, .quotaUnreadable))
+        }
+
+        report(.at(.send))
+        let earlier: String?
+        switch await agent.lastTurn(of: conversation) {
+        case .turn(_, .running): return report(.stuck(at: .send, .busy))
+        case .turn(let id, _): earlier = id
+        case .none: earlier = nil
+        case .unreadable: return report(.stuck(at: .send, .conversationUnreadable))
+        }
+        var item: String?
+        switch await agent.send(message, to: conversation, ifWanted: isWanted) {
+        case .queued(let found): item = found
+        case .notStarted: return report(.stuck(at: .send, await isWanted() ? .notSent : .cancelled))
+        case .failed, .unclear:
+            // It can be in the queue all the same, or even have been taken already.
+            item = await agent.findQueued(in: conversation).item
+            if item == nil {
+                if case .failed = await agent.withdraw(nil, from: conversation) {
+                    return report(.stuck(at: .send, .notStarted(isTakenBack: false)))
+                }
+                guard await newTurn(in: conversation, after: earlier, agent) != nil else { return report(.stuck(at: .send, .notSent)) }
+            }
+        }
+
+        report(.at(.start))
+        let queued = now()
+        var wakes = 0
+        var turn: (id: String, state: LastTurn.State)?
+        while turn == nil {
+            turn = await newTurn(in: conversation, after: earlier, agent)
+            if turn != nil { break }
+            let isWanted = await isWanted()
+            guard isWanted, now() < began + limit - reserve else {
+                switch await agent.withdraw(item, from: conversation) {
+                case .withdrawn: return report(.stuck(at: .start, isWanted ? .notStarted(isTakenBack: true) : .cancelled))
+                case .failed: return report(.stuck(at: .start, .notStarted(isTakenBack: false)))
+                case .gone:
+                    // Taken in this very moment.
+                    turn = await newTurn(in: conversation, after: earlier, agent)
+                    if turn == nil { return report(.stuck(at: .start, .notStarted(isTakenBack: false))) }
+                }
+                break
+            }
+            if wakes < 2, now().timeIntervalSince(queued) >= timing.beforeQuietWake + TimeInterval(wakes) * timing.afterWake {
+                await agent.wake(conversation, quietly: wakes == 0)
+                wakes += 1
+            }
+            try? await Task.sleep(for: interval)
+        }
+
+        report(.at(.answer))
+        while let current = turn {
+            switch current.state {
+            case .completed: return report(.passed(after: now().timeIntervalSince(began)))
+            case .failed: return report(.stuck(at: .answer, .failed))
+            case .stopped: return report(.stuck(at: .answer, .stoppedByUser))
+            case .running: break
+            }
+            guard await isWanted() else { return report(.stuck(at: .answer, .cancelled)) }
+            guard now() < began + limit else { return report(.stuck(at: .answer, .tooSlow)) }
+            try? await Task.sleep(for: interval)
+            guard case .turn(let id, let state) = await agent.lastTurn(of: conversation) else { continue }
+            // With another turn after it, ours is over.
+            turn = (current.id, id == current.id ? state : .completed)
+        }
+    }
+
+    private func newTurn(in conversation: String, after earlier: String?, _ agent: any AgentConnector) async -> (id: String, state: LastTurn.State)? {
+        guard case .turn(let id, let state) = await agent.lastTurn(of: conversation), id != earlier else { return nil }
+        return (id, state)
+    }
+}
+
+/// For the log.
+extension ConnectionTest.Progress: CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case .at(let step): "at \(step)"
+        case .passed(let seconds): "passed after \(Int(seconds)) s"
+        case .stuck(let step, let trouble): "stuck at \(step): \(trouble)"
+        }
+    }
+}

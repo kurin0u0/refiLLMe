@@ -12,6 +12,8 @@ struct SessionHead: Equatable, Sendable {
     var id: String
     var createdAt: Date
     var folder: String?
+    /// The version of Codex that began the log.
+    var version: String?
     var origin: Origin
     /// Set for subtasks.
     var parent: String?
@@ -32,6 +34,7 @@ struct SessionHead: Equatable, Sendable {
         id = meta.id
         createdAt = created
         folder = meta.cwd
+        version = meta.cli_version
 
         switch meta.source {
         case .subagent(let spawnedBy):
@@ -68,6 +71,7 @@ struct SessionHead: Equatable, Sendable {
         var session_id: String?
         var timestamp: String
         var cwd: String?
+        var cli_version: String?
         var originator: String?
         var source: Source?
         var thread_source: String?

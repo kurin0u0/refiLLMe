@@ -139,6 +139,33 @@
 "button.undo" = "Undo";
 "button.copy" = "Copy";
 
+/* The test button */
+"button.test" = "Test…";
+"test.title" = "Test {agent}";
+"test.text" = "This sends one short message to a conversation, on the same way as after a reset, and waits for the answer. It asks for nothing but the word “Received” and uses a little of your quota.";
+"test.conversation" = "Conversation";
+"test.choose" = "Choose one";
+"test.noConversation" = "No conversation is free right now. Let one finish in the ChatGPT app, then try again.";
+"button.sendTest" = "Send";
+"button.testAgain" = "Test Again";
+"button.done" = "Done";
+"test.stepQuota" = "There is quota left";
+"test.stepSend" = "The message is in the queue";
+"test.stepStart" = "Codex has started on it";
+"test.stepAnswer" = "The answer is there";
+"test.passed" = "Everything works. It took {seconds} s.";
+"test.exhausted" = "The quota is used up until {time}. Test again after that.";
+"test.quotaUnreadable" = "Codex does not say how much quota is left. Check that this Mac is online and that you are logged in to the ChatGPT app.";
+"test.conversationUnreadable" = "Codex cannot read this conversation. Choose another one.";
+"test.busy" = "This conversation is at work. Choose another one.";
+"test.notSent" = "Codex did not take the message, so nothing was sent.";
+"test.notStarted" = "Codex did not start on it in time, so the message has been taken back. Open the ChatGPT app and test again.";
+"test.mayStillRun" = "Codex did not start on it in time, and the message could not be taken back. It may still run later.";
+"test.failed" = "Codex started, but ran into an error. Open the conversation to see which.";
+"test.stoppedByUser" = "The answer was interrupted.";
+"test.tooSlow" = "There is no answer after 3 minutes. It may still come. Open the conversation to have a look.";
+"test.cancelled" = "Cancelled.";
+
 /* First setup */
 "setup.title" = "Set up refiLLMe";
 "setup.text" = "When a conversation stops at its 5-hour limit, refiLLMe waits for the reset and continues it for you.";
@@ -167,6 +194,10 @@
 "settings.loginNeedsApproval" = "Switch refiLLMe on in System Settings, under Login Items.";
 "settings.loginImpossible" = "First move refiLLMe to the Applications folder and open it from there.";
 "button.openSystemSettings" = "Open System Settings";
+"settings.log" = "Log";
+"settings.logDetail" = "What refiLLMe did and when, to send along when something went wrong. Without names or anything from your conversations.";
+"button.exportLog" = "Export…";
+"settings.logFile" = "refiLLMe log";
 
 /* Notifications in the setup and the settings */
 "settings.notifications" = "Notifications";

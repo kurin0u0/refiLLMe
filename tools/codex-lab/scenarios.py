@@ -163,13 +163,7 @@ def x8_not_loaded(lab):
     desktop, app = lab.desktop(), lab.app()
     conversation = stop_at_quota(lab, desktop, 5)
     desktop.close()
-
-    def opened():
-        if os.path.exists(lab.opened):
-            with open(lab.opened, encoding="utf-8") as file:
-                return file.read().splitlines()
-
-    links = until("link", opened, 60)
+    links = until("link", lambda: lab.links, 60)
     check(links == [f"codex://threads/wake/{conversation} background"], f"opened {links}")
     lab.desktop().resume(conversation)
     continued_once(lab, app, conversation)
@@ -218,12 +212,56 @@ def full_access_only_reminds(lab):
     check(lab.sent(conversation) == 0, "sent although the user has not allowed it")
 
 
+def self_check(lab):
+    """10.3: a real Codex passes, with a log to read and without; one that has lost a command does not."""
+    def check_app(codex):
+        app = lab.path(f"{os.path.basename(codex)}.app")
+        os.makedirs(f"{app}/Contents/Resources")
+        os.symlink(codex, f"{app}/Contents/Resources/codex")
+        done = lab.refill("check", app)
+        print("  " + done.stdout.strip().replace("\n", ", "))
+        return done.returncode == 0, done.stdout
+
+    check(check_app(lab.codex)[0], "not fine without a conversation")
+    desktop = lab.desktop()
+    conversation = stop_at_quota(lab, desktop, 5)
+    fine, output = check_app(lab.script("codex-again", f'exec "{lab.codex}" "$@"'))
+    check(fine and "logs by nobody" not in output, "not fine with a conversation")
+    check(lab.sent(conversation) == 0 and len(lab.turns(conversation)) == 2, "the check has done something to the conversation")
+    fine, output = check_app(lab.script("codex-changed", f'[ "$1" = queue ] && exec "{lab.codex}" exec --help\nexec "{lab.codex}" "$@"'))
+    check(not fine and "codex queue has changed" in output, "a missing command was not noticed")
+
+
+def connection_test(lab):
+    """10.1: the message of the test button gets its answer, or is taken back when nobody is there."""
+    desktop = lab.desktop()
+    conversation = desktop.start(lab.work)
+    check(desktop.say(conversation, "Hello")["status"] == "completed", "the first turn did not work")
+
+    def test(limit):
+        done = lab.refill("test", "--codex", lab.codex, "--conversation", conversation, "--open", lab.opener, "--limit", str(limit))
+        steps = done.stdout.splitlines()
+        print("  " + ", ".join(steps))
+        return steps
+
+    check(test(60)[-1].startswith("passed"), "the test did not pass")
+    check(lab.sent(conversation) == 1, f"{lab.sent(conversation)} messages instead of 1")
+    desktop.close()
+    check(test(40)[-1] == "stuck at start: notStarted(isTakenBack: true)", "nobody was there, and yet")
+    check(lab.links == [f"codex://threads/wake/{conversation} background"], f"opened {lab.links}")
+    lab.desktop().resume(conversation)
+    time.sleep(12)
+    check(lab.sent(conversation) == 1, "the second message was not taken back")
+    lab.backend.use_up(60)
+    check("exhausted" in test(40)[-1], "it did not notice that the quota is used up")
+
+
 SCENARIOS = {
     "X1": x1_continues_once, "X2": x2_not_back_in_time, "X3": x3_subtasks_stop_too, "X3b": x3_only_subtasks_stop,
     "X4": x4_killed_after_sending, "X4b": x4_killed_before_sending, "X5": x5_error_after_queueing, "X6": x6_user_was_faster,
     "X6b": x6_users_message_was_queued_first,
     "X7": x7_compressed_log, "X8": x8_not_loaded, "quit": quit_takes_message_back, "order": one_after_another,
-    "weekly": weekly_only_reminds, "full-access": full_access_only_reminds,
+    "weekly": weekly_only_reminds, "full-access": full_access_only_reminds, "check": self_check, "test": connection_test,
 }
 
 

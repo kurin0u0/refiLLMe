@@ -1,6 +1,7 @@
 import CodexAgent
 import Foundation
 import RefillCore
+import RefillRuntime
 
 // For development. Prints ids and times only, never names or anything from a conversation.
 
@@ -10,6 +11,9 @@ let usage = """
   refillctl scan              conversations that stand still because of the quota
   refillctl scan --all <days> every quota stop in the logs of the last days
   refillctl quota             what Codex says about the quota
+  refillctl check [<app>]     whether the Codex in the desktop app works the way we know
+  refillctl test --codex <path> --conversation <id> [--open <command>] [--limit <seconds>]
+                              one harmless message, as the test button sends it
   refillctl run --state <folder> --codex <path> [--open <command>] [--speed <factor>] [--interval <seconds>]
                               the whole chain without an interface, for tests
 
@@ -48,6 +52,25 @@ case "quota" where arguments.count == 1:
     case .exhausted(let window, let resetsAt): print("\(window.rawValue) used up until \(resetsAt.ISO8601Format())")
     case .unreadable(let reason): print("unreadable: \(reason)"); exit(1)
     }
+case "check" where arguments.count <= 2:
+    let apps = arguments.count == 2 ? [arguments[1]] : CodexCommand.usualApps
+    let finder = CodexFinder(clientVersion: "0", home: home, apps: { apps }, report: { print($0) })
+    let status = await finder.health().status
+    print("\(status)")
+    if case .ready = status {} else { exit(1) }
+case "test":
+    let options = Options(arguments.dropFirst())
+    guard let codex = options?["codex"], let conversation = options?["conversation"] else {
+        print(usage)
+        exit(2)
+    }
+    let connector = CodexConnector(home: home, codex: { CodexCommand(path: codex) }, open: { url, isInBackground in
+        print("opened \(url.absoluteString)")
+        Opener(command: options?["open"])?.open(url, isInBackground: isInBackground)
+    })
+    var test = ConnectionTest()
+    if let limit = options?["limit"].flatMap(Double.init) { test.limit = limit }
+    await test.run(ContinueMessage.englishTest, in: conversation, through: connector) { print("\($0)") }
 case "run":
     guard let command = RunCommand(Array(arguments.dropFirst())) else {
         print(usage)

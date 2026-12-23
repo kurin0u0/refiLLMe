@@ -8,25 +8,18 @@ import RefillRuntime
 struct RunCommand {
     var stateFolder: URL
     var codex: String
-    /// Called with the link and `background` or `front`, in place of opening it.
-    var opener: String?
+    var opener: Opener?
     /// How many times faster than in real use the engine waits.
     var speed = 1.0
     var interval = 1.0
 
     init?(_ arguments: [String]) {
-        var values: [String: String] = [:]
-        var rest = arguments[...]
-        while let name = rest.popFirst() {
-            guard name.hasPrefix("--"), let value = rest.popFirst() else { return nil }
-            values[String(name.dropFirst(2))] = value
-        }
-        guard let state = values["state"], let codex = values["codex"] else { return nil }
+        guard let options = Options(arguments[...]), let state = options["state"], let codex = options["codex"] else { return nil }
         stateFolder = URL(fileURLWithPath: state)
         self.codex = codex
-        opener = values["open"]
-        speed = values["speed"].flatMap(Double.init) ?? 1
-        interval = values["interval"].flatMap(Double.init) ?? 1
+        opener = Opener(command: options["open"])
+        speed = options["speed"].flatMap(Double.init) ?? 1
+        interval = options["interval"].flatMap(Double.init) ?? 1
     }
 
     func run() async throws {
@@ -40,11 +33,7 @@ struct RunCommand {
             home: CodexHome(), codex: { command },
             open: { [opener] url, inBackground in
                 Self.print(["opened": url.absoluteString, "background": inBackground])
-                guard let opener else { return }
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: opener)
-                process.arguments = [url.absoluteString, inBackground ? "background" : "front"]
-                try? process.run()
+                opener?.open(url, isInBackground: inBackground)
             },
             options: options
         )

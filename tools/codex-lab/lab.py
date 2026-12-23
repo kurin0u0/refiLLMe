@@ -241,6 +241,18 @@ enabled = false
         self.programs.append(App(self, **options))
         return self.programs[-1]
 
+    def refill(self, *arguments):
+        """Runs refillctl once and returns what it did."""
+        return subprocess.run([self.refillctl, *arguments], env=self.environment, cwd=self.work, capture_output=True, text=True)
+
+    @property
+    def links(self):
+        """Every link refillctl has opened."""
+        if not os.path.exists(self.opened):
+            return []
+        with open(self.opened, encoding="utf-8") as file:
+            return file.read().splitlines()
+
     def saved(self, conversation):
         """The newest record on disk."""
         with open(os.path.join(self.state, "state.json"), encoding="utf-8") as file:
