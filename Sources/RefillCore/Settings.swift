@@ -29,21 +29,28 @@ public struct Settings: Codable, Equatable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        let defaults = Settings()
-        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T {
-            try values.decodeIfPresent(T.self, forKey: key) ?? fallback
-        }
-        version = try read(.version, defaults.version)
-        fullAccess = try read(.fullAccess, defaults.fullAccess)
-        continuesAfterWeekly = try read(.continuesAfterWeekly, defaults.continuesAfterWeekly)
-        maxInARow = try read(.maxInARow, defaults.maxInARow)
-        maxHoursLate = try read(.maxHoursLate, defaults.maxHoursLate)
-        notifiesWaiting = try read(.notifiesWaiting, defaults.notifiesWaiting)
-        notifiesContinued = try read(.notifiesContinued, defaults.notifiesContinued)
-        notifiesAttention = try read(.notifiesAttention, defaults.notifiesAttention)
-        unmanaged = try read(.unmanaged, defaults.unmanaged)
-        firstLaunch = try values.decodeIfPresent(Date.self, forKey: .firstLaunch)
-        finishedSetup = try read(.finishedSetup, defaults.finishedSetup)
+        try values.read(&version, .version)
+        try values.read(&fullAccess, .fullAccess)
+        try values.read(&continuesAfterWeekly, .continuesAfterWeekly)
+        try values.read(&maxInARow, .maxInARow)
+        try values.read(&maxHoursLate, .maxHoursLate)
+        try values.read(&notifiesWaiting, .notifiesWaiting)
+        try values.read(&notifiesContinued, .notifiesContinued)
+        try values.read(&notifiesAttention, .notifiesAttention)
+        try values.read(&unmanaged, .unmanaged)
+        try values.read(&firstLaunch, .firstLaunch)
+        try values.read(&finishedSetup, .finishedSetup)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Keeps the default when the key is missing, because the file is from a version that did not have it yet.
+    func read<Value: Decodable>(_ value: inout Value, _ key: Key) throws {
+        value = try decodeIfPresent(Value.self, forKey: key) ?? value
+    }
+
+    func read<Value: Decodable>(_ value: inout Value?, _ key: Key) throws {
+        value = try decodeIfPresent(Value.self, forKey: key) ?? value
     }
 }
 

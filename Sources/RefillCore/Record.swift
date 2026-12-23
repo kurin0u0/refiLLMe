@@ -79,6 +79,26 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
         self.reason = reason
     }
 
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        stop = try values.decode(QuotaStop.self, forKey: .stop)
+        phase = try values.decode(Phase.self, forKey: .phase)
+        since = try values.decode(Date.self, forKey: .since)
+        try values.read(&due, .due)
+        try values.read(&reason, .reason)
+        try values.read(&outcome, .outcome)
+        try values.read(&isApproved, .isApproved)
+        try values.read(&attempts, .attempts)
+        try values.read(&mayRetry, .mayRetry)
+        try values.read(&certainAt, .certainAt)
+        try values.read(&queueItem, .queueItem)
+        try values.read(&wakes, .wakes)
+        try values.read(&failedAsks, .failedAsks)
+        try values.read(&cancellation, .cancellation)
+        try values.read(&isDismissed, .isDismissed)
+        try values.read(&newTurn, .newTurn)
+    }
+
     public var isActive: Bool { phase != .done }
 
     /// A message that is on its way has to come back.
@@ -111,6 +131,14 @@ public struct State: Codable, Equatable, Sendable {
     public var chains: [String: Chain] = [:]
 
     public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try values.read(&version, .version)
+        try values.read(&isPaused, .isPaused)
+        try values.read(&records, .records)
+        try values.read(&chains, .chains)
+    }
 
     /// The last finished ones for the list, newest first.
     public func recent(_ count: Int = 20) -> [Record] {
