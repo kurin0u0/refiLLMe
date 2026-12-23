@@ -49,7 +49,7 @@ Codex 和 Antigravity 用完 5 小时额度后，正在跑的任务会停在半�
 | 确认额度回来 | `codex app-server` 的 `account/rateLimits/read` | 发送后看会不会再报额度不足 |
 | 在原对话继续 | [`codex queue --thread`](https://learn.chatgpt.com/docs/developer-commands?surface=cli)，对话没加载时用 `codex://threads/wake/` 链接在后台唤起 | [sidecar](https://antigravity.google/docs/sidecars/) 调用 `agentapi send-message`，加 `--as-user` |
 | 确认开工 | 日志里出现新回合 | `PreInvocation` hook 报告同一个对话有新回合 |
-| 实测情况 | 12 月 23 日通过：约 3 秒开工，不弹窗。早先的脚本还认得出真实日志里的 20 次中断。真的用完额度后还没续过 | 12 月 23 日通过：约 2 秒回复完，不弹窗。真的用完额度后还没续过，命令行版有人[跑通过](https://github.com/google-antigravity/antigravity-cli/pull/1985) |
+| 实测情况 | 12 月 23 日通过：约 3 秒开工，不弹窗。早先的脚本还认得出真实日志里的 20 次中断。真的用完额度后还没续过 | 12 月 23 日通过：不到 1 秒接上，不弹窗。真的用完额度后还没续过，命令行版有人[跑通过](https://github.com/google-antigravity/antigravity-cli/pull/1985) |
 
 hook 是 Antigravity 在特定时刻调用的小程序，sidecar 是随 Antigravity 启动的后台小程序。App 把两者打包成一个插件装进 Antigravity。插件只上报中断和发送消息，计时和去重都放在 App 里，只有一份。
 
@@ -211,8 +211,8 @@ US-1 到 US-10 是第一版必须做的，US-11 和 US-12 在正式发布前补�
 | 验证 | 结果 | 测出来的 | 还没测的 |
 | --- | --- | --- | --- |
 | V1 Antigravity 桌面版额度用完时会触发 `Stop` hook | 等待 | 正常停下时会触发。命令行版有人[用真实额度跑通过](https://github.com/google-antigravity/antigravity-cli/pull/1985) | 桌面版真的用完额度。不触发的话，改从本机对话记录里找报错 |
-| V2 插件能让原对话继续 | 通过 | 约 2 秒在同一个对话里回复完，模型没变，窗口没弹。插件放进文件夹就生效，不用重启 | 在界面里亲手建的对话，锁屏时 |
-| V3 Codex App 会接手排队的消息 | 通过 | 出错停下的对话约 3 秒开工，没加载的先在后台唤起。模型、推理强度和权限都没变，窗口没弹 | 真的用完额度，锁屏时，App 没打开时 |
+| V2 插件能让原对话继续 | 通过 | 插件建的和亲手建的对话都能继续：不到 1 秒接上，2 到 4 秒在同一个对话里回复完，模型和权限没变，窗口没弹，锁屏时也一样。插件放进文件夹就生效，不用重启 | 真的用完额度 |
+| V3 Codex App 会接手排队的消息 | 通过 | 出错停下的对话 3 秒内开工，没加载的先在后台唤起。模型、推理强度和权限都没变，窗口没弹，锁屏时也一样 | 真的用完额度，App 没打开时 |
 | V4 能读到对话的权限设置 | 通过 | 两家都分得出「完全访问」。Codex 记在日志的 `turn_context` 里。Antigravity 要依次看对话、项目和全局设置，对话自己的设置在本机的 `permission_preset` 里 | 无 |
 
 测出来要写进设计的几点：
@@ -223,6 +223,7 @@ US-1 到 US-10 是第一版必须做的，US-11 和 US-12 在正式发布前补�
 - **发给 Antigravity 时要加 `--as-user`。** 不加的话，消息会标成系统消息，模型可能不当成用户的要求。命令自带的帮助里写了这个选项，官网还没写。如果以后不能用，就让 `Stop` hook 等到重置再返回 `continue`，这是[官网写明的做法](https://antigravity.google/docs/hooks)。
 - **等周额度时要认压缩过的日志。** Codex 日志满 7 天没有新内容，就会压缩成 `.jsonl.zst`。
 - **接口可能变。** OpenAI 写明 `codex app-server` [主要用于开发和调试，可能随时改动](https://learn.chatgpt.com/docs/developer-commands?surface=cli)，Antigravity 的 `permission_preset` 也是内部格式。每次更新后都要按 10.3 重新检查，权限读不到时按「完全访问」处理。
+- **等重置时别让电脑睡着。** 锁屏测试只锁了 1 分多钟，而且特意防止了睡眠。真要等几个小时，靠的是 9.4。
 
 ## 开发顺序
 

@@ -28,7 +28,7 @@ refiLLMe is a free, open-source Mac menu bar app that does it for both.
 
 - **Get around limits.** It doesn't buy credits or stretch your quota. It waits, like you would.
 - **Touch your login.** It doesn't read tokens or passwords, and it has no server.
-- **Take over your keyboard or mouse.** It uses commands and plugin hooks that Codex and Antigravity provide, so it is designed to work with the screen locked.
+- **Take over your keyboard or mouse.** It uses commands and plugin hooks that Codex and Antigravity provide, so it works with the screen locked.
 
 ## How it works
 
@@ -38,7 +38,7 @@ refiLLMe is a free, open-source Mac menu bar app that does it for both.
 | Know the reset time | `resets_at` in the log | "Resets in 2h11m50s" in the error message |
 | Continue the same conversation | [`codex queue --thread`](https://learn.chatgpt.com/docs/developer-commands?surface=cli) | The plugin's [sidecar](https://antigravity.google/docs/sidecars/) calls `agentapi send-message` |
 
-**Tested so far:** on December 23, both desktop apps continued a conversation in place on a real Mac, with the same model and without popping up a window. An earlier Python version also recognised 20 real limit stops in Codex logs. Running out of quota for real and waiting for the reset is still untested.
+**Tested so far:** on December 23, both desktop apps continued a conversation in place on a real Mac, with the same model, without popping up a window, and with the screen locked too. An earlier Python version also recognised 20 real limit stops in Codex logs. Running out of quota for real and waiting for the reset is still untested.
 
 All 12 user stories and their acceptance criteria are in the [PRD](docs/01-requirements/prd-opus.md) (in Chinese).
 

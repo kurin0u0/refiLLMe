@@ -28,7 +28,7 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩�
 
 - **不绕过额度。** 不买额度，也不想办法多用，只是替你等。
 - **不碰你的登录信息。** 不读 token 和密码，也没有自己的服务器。
-- **不抢你的键盘鼠标。** 只用 Codex 和 Antigravity 提供的命令和插件机制，所以按设计，锁着屏也能续。
+- **不抢你的键盘鼠标。** 只用 Codex 和 Antigravity 提供的命令和插件机制，所以锁着屏也能续。
 
 ## 怎么做到的
 
@@ -38,7 +38,7 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩�
 | 知道几点重置 | 日志里的 `resets_at` | 报错里的「Resets in 2h11m50s」 |
 | 在原对话继续 | [`codex queue --thread`](https://learn.chatgpt.com/docs/developer-commands?surface=cli) | 插件的 [sidecar](https://antigravity.google/docs/sidecars/) 调用 `agentapi send-message` |
 
-**测到哪儿了：** 12 月 23 日在 Mac 上实测，两家的桌面版都能在原来的对话里自己接着干，模型不变，窗口也不会弹出来。早先的 Python 版还认得出 Codex 日志里 20 次真实的额度中断。还没测过的是真的用完额度，再等它重置。
+**测到哪儿了：** 12 月 23 日在 Mac 上实测，两家的桌面版都能在原来的对话里自己接着干，模型不变，窗口不弹，锁着屏也行。早先的 Python 版还认得出 Codex 日志里 20 次真实的额度中断。还没测过的是真的用完额度，再等它重置。
 
 12 个 User Story 和验收标准都在 [PRD](docs/01-requirements/prd-opus.md) 里。
 
