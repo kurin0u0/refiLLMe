@@ -41,12 +41,20 @@ private struct World {
         var lastTurn: NewTurn?
     }
 
+    enum Coming {
+        /// On its way to the engine.
+        case event(Event)
+        /// The command is about to run.
+        case command(StopID, String, Int)
+        /// The command puts its message in the queue.
+        case message(String, StopID, String)
+    }
+
     var random: SplitMix
     var engine: Engine
     var now = Bench.start
     var conversations: [String: Conversation] = [:]
-    /// Answers on their way back to the engine.
-    var pending: [(at: Date, event: Event)] = []
+    var pending: [(at: Date, what: Coming)] = []
     var problems: [String] = []
     /// How often a message for this stop entered the queue and was not taken back, and how often it became a turn.
     var entered: [StopID: Int] = [:]
@@ -165,7 +173,14 @@ private struct World {
     /// The app quits or crashes. Whatever was on its way back is lost.
     mutating func restart() {
         if chance(50) { feed(.prepareToQuit) }
-        pending.removeAll { if case .stopped = $0.event { false } else { true } }
+        pending = pending.compactMap { coming in
+            switch coming.what {
+            case .event(.stopped): coming
+            // The command outlives the app, but not by much.
+            case .message: (min(coming.at, now + Double.random(in: 0...20, using: &random)), coming.what)
+            case .event, .command: nil
+            }
+        }
         var state = State()
         do {
             state = try JSONDecoder().decode(State.self, from: JSONEncoder().encode(engine.state))
@@ -179,6 +194,7 @@ private struct World {
             if let turn = conversation.lastTurn { feed(.turnStarted(.codex, conversation: key, turn)) }
             if let stop = conversation.stop { feed(.stopped(stop)) }
         }
+        feed(.caughtUp(.codex))
     }
 
     // MARK: Time
@@ -190,7 +206,11 @@ private struct World {
             guard let next, next <= end else { break }
             now = max(now, next)
             if let index = pending.indices.filter({ pending[$0].at <= now }).min(by: { pending[$0].at < pending[$1].at }) {
-                feed(pending.remove(at: index).event)
+                switch pending.remove(at: index).what {
+                case .event(let event): feed(event)
+                case .command(let id, let key, let number): run(id, key, number)
+                case .message(let item, let id, let key): enter(item, id, key)
+                }
             } else {
                 let before = engine.state
                 feed(.tick)
@@ -206,7 +226,7 @@ private struct World {
     }
 
     mutating func later(_ event: Event, within seconds: Double) {
-        pending.append((now + Double.random(in: 0...seconds, using: &random), event))
+        pending.append((now + Double.random(in: 0...seconds, using: &random), .event(event)))
     }
 
     mutating func feed(_ event: Event) {
@@ -257,7 +277,7 @@ private struct World {
                 }
             case .send:
                 checkAllowed(id, key)
-                deliver(id, key, number)
+                pending.append((now + (chance(20) ? Double.random(in: 0...15, using: &random) : 0.2), .command(id, key, number)))
             case .look:
                 if isBroken { later(.answer(number, .looked(.unreadable("x"))), within: 5); return }
                 let item = conversations[key]?.queue.first?.item
@@ -275,24 +295,30 @@ private struct World {
         }
     }
 
-    mutating func deliver(_ id: StopID, _ key: String, _ number: Int) {
+    mutating func enter(_ item: String, _ id: StopID, _ key: String) {
+        conversations[key]?.queue.append((item, id))
+        entered[id, default: 0] += 1
+    }
+
+    mutating func run(_ id: StopID, _ key: String, _ number: Int) {
+        guard engine.isWanted(number) else { return later(.answer(number, .sent(.notStarted("not wanted"))), within: 0) }
         let item = name("m")
-        func answer(_ result: SendResult, within seconds: Double) {
-            later(.answer(number, .sent(result)), within: seconds)
-        }
-        func enter(_ world: inout World) {
-            world.conversations[key]?.queue.append((item, id))
-            world.entered[id, default: 0] += 1
+        /// The message goes out at some moment before the answer, or not at all.
+        func finish(_ result: SendResult, after seconds: Double, sends: Bool, in world: inout World) {
+            let end = world.now + seconds
+            if sends {
+                let at = world.now + (world.chance(30) ? Double.random(in: 0...seconds, using: &world.random) : 0)
+                world.pending.append((at, .message(item, id, key)))
+            }
+            world.pending.append((end, .event(.answer(number, .sent(result)))))
         }
         switch isCalm ? 99 : Int.random(in: 0..<100, using: &random) {
-        case 0..<8: answer(.notStarted("x"), within: 1)
-        case 8..<14: answer(.failed("x"), within: 1)
-        case 14..<22: enter(&self); answer(.failed("x"), within: 1)
-        case 22..<27: answer(.unclear("x"), within: 120)
-        case 27..<33: enter(&self); answer(.unclear("x"), within: 120)
-        case 33..<36: enter(&self)
-        case 36..<38: break
-        default: enter(&self); answer(.queued(item: chance(80) ? item : nil), within: 2)
+        case 0..<8: finish(.notStarted("x"), after: 1, sends: false, in: &self)
+        case 8..<14: finish(.failed("x"), after: 1, sends: false, in: &self)
+        case 14..<22: finish(.failed("x"), after: 1, sends: true, in: &self)
+        case 22..<27: finish(.unclear("x"), after: 120, sends: false, in: &self)
+        case 27..<36: finish(.unclear("x"), after: 120, sends: true, in: &self)
+        default: finish(.queued(item: chance(80) ? item : nil), after: 2, sends: true, in: &self)
         }
     }
 
@@ -314,6 +340,13 @@ private struct World {
     mutating func check() {
         for (id, count) in ran where count > 1 { problems.append("\(id.turn) ran \(count) times") }
         for (id, count) in entered where count > 1 && !askedByUser.contains(id) { problems.append("\(id.turn) queued \(count) times") }
+        for (key, conversation) in conversations where !conversation.queue.isEmpty {
+            // Two would both run. And one that nobody remembers runs without anyone knowing.
+            if conversation.queue.count > 1 { problems.append("\(conversation.queue.count) messages in the queue of \(key)") }
+            if !engine.state.records.contains(where: { $0.stop.conversation == key && $0.mayHaveMessageOut }) {
+                problems.append("forgot \(conversation.queue[0].item) in the queue of \(key)")
+            }
+        }
         let asking = engine.state.records.count { [.askingQuota, .checking, .sending].contains($0.phase) }
         if asking > 1 { problems.append("\(asking) at once") }
         if problems.count > 5 { problems = Array(problems.prefix(5)) }

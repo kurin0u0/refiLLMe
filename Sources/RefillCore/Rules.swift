@@ -33,13 +33,14 @@ public enum Verdict: Equatable, Sendable {
     case attention(Reason)
 }
 
-/// How often refiLLMe has continued one conversation in a row.
+/// How often refiLLMe has continued one conversation in a row, up to our last message there.
+/// Only says something about a stop at the end of the turn that message started.
 public struct Chain: Codable, Equatable, Sendable {
     /// The turn our last message started.
     public var startedTurn: String
     public var continuedAt: Date
     public var inARow: Int
-    /// How many of those stopped again right away, in a row.
+    /// How many of those before this turn stopped again right away, in a row.
     public var turnedAway: Int
 
     public init(startedTurn: String, continuedAt: Date, inARow: Int = 1, turnedAway: Int = 0) {
@@ -48,11 +49,26 @@ public struct Chain: Codable, Equatable, Sendable {
         self.inARow = inARow
         self.turnedAway = turnedAway
     }
+
+    /// Our message has continued this stop with a new turn. Any other turn in between starts the count again.
+    init(_ turn: NewTurn, continuing stop: QuotaStop, after earlier: Chain?, timing: Timing) {
+        let earlier = earlier?.startedTurn == stop.id.turn ? earlier : nil
+        self.init(
+            startedTurn: turn.id, continuedAt: turn.startedAt,
+            inARow: (earlier?.inARow ?? 0) + 1, turnedAway: earlier?.turnedAway(with: stop, timing) ?? 0
+        )
+    }
+
+    func turnedAway(with stop: QuotaStop, _ timing: Timing) -> Int {
+        stop.stoppedAt.timeIntervalSince(continuedAt) < timing.turnedAway ? turnedAway + 1 : 0
+    }
 }
 
 public enum Rules {
     /// Decides once when a conversation stops and again right before sending. First match wins.
-    public static func verdict(for stop: QuotaStop, chain: Chain?, settings: Settings) -> Verdict {
+    public static func verdict(
+        for stop: QuotaStop, chain: Chain?, settings: Settings, timing: Timing = Timing()
+    ) -> Verdict {
         if settings.unmanaged.contains(stop.id.agent) { return .ignore }
         // Before setup is finished there is no first launch yet, so nothing counts as new.
         guard let firstLaunch = settings.firstLaunch, stop.stoppedAt >= firstLaunch else {
@@ -68,9 +84,9 @@ public enum Rules {
         case .full, .limited:
             break
         }
-        if let chain {
+        if let chain, chain.startedTurn == stop.id.turn {
             if chain.inARow >= settings.maxInARow { return .remind(.tooManyInARow) }
-            if chain.turnedAway >= Count.maxTurnedAway { return .attention(.turnedAway) }
+            if chain.turnedAway(with: stop, timing) >= Count.maxTurnedAway { return .attention(.turnedAway) }
         }
         return .proceed
     }

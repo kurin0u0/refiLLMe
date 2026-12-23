@@ -110,6 +110,24 @@ struct OneConversationTests {
         #expect(reader.stops.first?.limit == nil)
     }
 
+    @Test("Which limit it was, when no window is quite full")
+    func likeliestLimit() {
+        func limit(_ five: (used: Double, resets: Double)?, _ week: (used: Double, resets: Double)?) -> LoggedStop.Limit? {
+            let windows = [
+                five.map { LimitWindow(minutes: 300, usedPercent: $0.used, resetsAt: start + $0.resets) },
+                week.map { LimitWindow(minutes: 10080, usedPercent: $0.used, resetsAt: start + $0.resets) },
+            ]
+            return StopFinder.limit(windows.compactMap { $0 }, stoppedAt: start)
+        }
+        #expect(limit((74, 3600), (30, 90000)) == .init(window: .fiveHour, resetsAt: start + 3600, isCertain: false))
+        #expect(limit((74, 3600), (100, 90000)) == .init(window: .weekly, resetsAt: start + 90000, isCertain: true))
+        // A plan with a weekly limit only.
+        #expect(limit(nil, (97, 90000)) == .init(window: .weekly, resetsAt: start + 90000, isCertain: false))
+        // The figures are from hours ago. The week was not used up then, and it is not to blame now.
+        #expect(limit((60, -60), (20, 90000)) == nil)
+        #expect(limit((100, -60), (100, 90000)) == .init(window: .weekly, resetsAt: start + 90000, isCertain: true))
+    }
+
     @Test("L9: how much the conversation may do", arguments: [
         ("danger-full-access" as String?, #""never""# as String?, Access.full),
         ("danger-full-access", #""on-request""#, .full),
@@ -121,6 +139,7 @@ struct OneConversationTests {
         ("something-new", #""on-request""#, .unreadable),
         (nil, #""on-request""#, .unreadable),
         ("workspace-write", nil, .unreadable),
+        ("workspace-write", "123", .unreadable),
         ("danger-full-access", nil, .full),
     ])
     func access(sandbox: String?, approval: String?, expected: Access) throws {
@@ -357,6 +376,24 @@ struct FileTests {
         #expect(reader.stops.isEmpty)
     }
 
+    @Test("A log that could not be read is read again, even when it does not change any more")
+    func readsAgain() throws {
+        struct Trouble: Error {}
+        let fake = try FakeSessions()
+        try fake.write("a", [L.meta("a")] + L.stoppedTurn("t1", from: 10, to: 60))
+        let failures = Counter()
+        var reader = LogReader(home: fake.home) { path in
+            guard failures.next() > 1 else { throw Trouble() }
+            return try ConversationLog(path: path)
+        }
+        #expect(reader.scan(now: later).isEmpty)
+        #expect(reader.scan(now: later).count == 2)
+        #expect(reader.stops.map(\.turn) == ["t1"])
+        // Once is enough from then on.
+        _ = reader.scan(now: later)
+        #expect(failures.next() == 3)
+    }
+
     @Test("A folder that is not there is no trouble")
     func nothingThere() {
         var reader = LogReader(home: CodexHome(path: "/nonexistent/codex"))
@@ -371,6 +408,7 @@ struct FileTests {
         await watcher.start()
         var events = watcher.events.makeAsyncIterator()
         guard case .turn("a", _)? = await events.next() else { Issue.record("no turn"); return }
+        #expect(await events.next() == .caughtUp)
         try fake.append("a", [L.outOfQuota("t1", at: 60)])
         _ = await events.next()
         guard case .stopped(let stop, "garden")? = await events.next() else { Issue.record("no stop"); return }

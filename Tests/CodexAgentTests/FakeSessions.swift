@@ -134,3 +134,15 @@ enum L {
         [started(turn, root: root, at: start), context(turn, at: start), tokens(at: end - 1), outOfQuota(turn, root: root, at: end)]
     }
 }
+
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func next() -> Int {
+        lock.withLock {
+            count += 1
+            return count
+        }
+    }
+}

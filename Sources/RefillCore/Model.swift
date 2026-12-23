@@ -72,8 +72,8 @@ public struct QuotaStop: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// A turn that began after a stop.
-public struct NewTurn: Equatable, Sendable {
-    public enum Starter: Sendable {
+public struct NewTurn: Codable, Equatable, Sendable {
+    public enum Starter: String, Codable, Sendable {
         /// A queued message, which is how refiLLMe sends.
         case queue
         case user
@@ -120,6 +120,10 @@ public enum QueueAnswer: Equatable, Sendable {
     case found(item: String)
     case missing
     case unreadable(String)
+
+    var item: String? {
+        if case .found(let item) = self { item } else { nil }
+    }
 }
 
 public enum WithdrawResult: Equatable, Sendable {

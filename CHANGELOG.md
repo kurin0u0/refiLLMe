@@ -21,3 +21,4 @@
 - 新增：等待列表、规则和账本：`RefillCore` 决定等、发、只提醒还是停下，`RefillRuntime` 先存盘再动手（#5，节点 codex-auto-continue）
 - 新增：读 Codex 的日志：认出额度中断，把子任务归到主对话，算重置时间，读权限；开发用的 `refillctl scan`（#6，节点 codex-auto-continue）
 - 新增：接上 Codex：查额度、发送、核对、撤回、后台唤起；真的 Codex 加假额度的端到端测试，在 CI 里跑（#7，节点 codex-auto-continue）
+- 修复：两位审阅提出的 13 处：看不出是谁开的新回合先去撤回；命令启动前最后再确认一次；重启后先读完日志再动手；存盘失败会一直重试并告诉界面；重置时间刚过、数字过时的时候不会错认成周额度（#7，节点 codex-auto-continue）

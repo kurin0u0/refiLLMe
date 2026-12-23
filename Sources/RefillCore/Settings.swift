@@ -53,8 +53,6 @@ public struct Timing: Equatable, Sendable {
     public var afterReset: TimeInterval = 60
     /// Ask again this long after a question went unanswered.
     public var askAgain: TimeInterval = 60
-    /// Give up on the quota after this long online without an answer.
-    public var giveUpAsking: TimeInterval = 20 * 60
     /// Let a failed command settle before looking for its message.
     public var beforeLooking: TimeInterval = 30
     /// Codex looks at its queue every 10 seconds.
@@ -75,6 +73,8 @@ public struct Timing: Equatable, Sendable {
 
 /// How often something may happen.
 public enum Count {
+    /// Once a minute, so for twenty minutes. Counted and not timed, because nobody asks during a pause or while the Mac sleeps.
+    public static let maxFailedAsks = 21
     public static let maxAttempts = 5
     public static let maxTurnedAway = 3
 }

@@ -146,7 +146,19 @@ struct ContextPayload: Decodable {
         case detailed
 
         init(from decoder: any Decoder) throws {
-            self = (try? decoder.singleValueContainer().decode(String.self)).map(Approval.word) ?? .detailed
+            if let word = try? decoder.singleValueContainer().decode(String.self) {
+                self = .word(word)
+            } else {
+                struct AnyKey: CodingKey {
+                    var stringValue: String
+                    var intValue: Int? { nil }
+                    init(stringValue: String) { self.stringValue = stringValue }
+                    init?(intValue: Int) { nil }
+                }
+                // Anything but an object is an error, and then the access counts as unreadable.
+                _ = try decoder.container(keyedBy: AnyKey.self)
+                self = .detailed
+            }
         }
     }
 

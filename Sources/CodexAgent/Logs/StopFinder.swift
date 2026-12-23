@@ -115,16 +115,19 @@ struct StopFinder {
         return current.head.id == log.head.id ? log.head.family.flatMap { logs[$0] } : current
     }
 
-    /// Which limit was hit. The figures can lag behind, so a window need not read 100 %.
+    /// Which limit was hit. The figures can lag behind, so a window need not read 100 %. Nil when nobody can tell.
     static func limit(_ windows: [LimitWindow], stoppedAt: Date) -> LoggedStop.Limit? {
+        func limit(_ hit: LimitWindow) -> LoggedStop.Limit {
+            LoggedStop.Limit(
+                window: window(minutes: hit.minutes, resetsIn: hit.resetsAt.timeIntervalSince(stoppedAt)),
+                resetsAt: hit.resetsAt, isCertain: hit.isFull
+            )
+        }
         let open = windows.filter { $0.resetsAt > stoppedAt }
-        let full = open.filter(\.isFull)
-        guard let hit = full.max(by: { $0.resetsAt < $1.resetsAt }) ?? open.max(by: { $0.usedPercent < $1.usedPercent })
-        else { return nil }
-        return LoggedStop.Limit(
-            window: window(minutes: hit.minutes, resetsIn: hit.resetsAt.timeIntervalSince(stoppedAt)),
-            resetsAt: hit.resetsAt, isCertain: hit.isFull
-        )
+        if let full = open.filter(\.isFull).max(by: { $0.resetsAt < $1.resetsAt }) { return limit(full) }
+        // Figures with a window that has run out are from before it, and do not know what happened since.
+        guard open.count == windows.count else { return nil }
+        return open.max { $0.usedPercent < $1.usedPercent }.map(limit)
     }
 
     /// By length. When the length says nothing, anything more than five hours away counts as weekly.

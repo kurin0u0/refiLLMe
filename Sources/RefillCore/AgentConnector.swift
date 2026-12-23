@@ -5,7 +5,7 @@ import Foundation
 public protocol AgentConnector: Sendable {
     var agent: Agent { get }
 
-    /// Stops and new turns as they appear, starting with those already there.
+    /// Stops and new turns as they appear. First those already there, then `caughtUp`.
     var events: AsyncStream<Event> { get }
 
     func quota() async -> QuotaAnswer
@@ -13,8 +13,9 @@ public protocol AgentConnector: Sendable {
     /// Whether the conversation has a turn newer than the one that stopped.
     func movedOn(_ conversation: String, from turn: String, since: Date) async -> MovedOnAnswer
 
-    /// Puts one message in the agent's own queue for this conversation.
-    func send(_ text: String, to conversation: String) async -> SendResult
+    /// Puts one message in the agent's own queue for this conversation, unless it is no longer wanted
+    /// by the time everything is ready.
+    func send(_ text: String, to conversation: String, ifWanted: @Sendable () async -> Bool) async -> SendResult
 
     /// Looks for a message of ours that is still in the queue.
     func findQueued(in conversation: String) async -> QueueAnswer

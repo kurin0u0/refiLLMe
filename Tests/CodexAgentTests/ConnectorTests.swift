@@ -77,14 +77,14 @@ struct SendingTests {
     @Test("Q1: the command and its answer")
     func queued() async throws {
         let fake = try FakeCodex(queue: "echo 'Queued message 01a2-f3 for thread c-1.'")
-        #expect(await fake.connector().send("[refiLLMe] go on; $HOME 'x'", to: "c-1") == .queued(item: "01a2-f3"))
+        #expect(await fake.connector().send("[refiLLMe] go on; $HOME 'x'", to: "c-1", ifWanted: { true }) == .queued(item: "01a2-f3"))
         #expect(fake.arguments == ["queue", "--thread", "c-1", "--message", "[refiLLMe] go on; $HOME 'x'"])
     }
 
     @Test("A message always says where it comes from")
     func marked() async throws {
         let fake = try FakeCodex(queue: "echo 'something else'")
-        #expect(await fake.connector().send("go on", to: "c-1") == .queued(item: nil))
+        #expect(await fake.connector().send("go on", to: "c-1", ifWanted: { true }) == .queued(item: nil))
         #expect(fake.arguments.last == "[refiLLMe] go on")
         #expect(ContinueMessage.isOurs(ContinueMessage.english))
         #expect(ContinueMessage.isOurs(ContinueMessage.chinese))
@@ -93,15 +93,19 @@ struct SendingTests {
     @Test("Q1: an error is told apart from a command that never ran")
     func failures() async throws {
         let failing = try FakeCodex(queue: "echo 'thread not found' >&2; exit 1")
-        #expect(await failing.connector().send("x", to: "c-1") == .failed("exit 1: thread not found"))
+        #expect(await failing.connector().send("x", to: "c-1", ifWanted: { true }) == .failed("exit 1: thread not found"))
 
         let missing = CodexConnector(
             home: CodexHome(path: "/nonexistent"), codex: { CodexCommand(path: "/nonexistent/codex") }, open: { _, _ in }
         )
-        guard case .notStarted = await missing.send("x", to: "c-1") else { Issue.record("should not have started"); return }
+        guard case .notStarted = await missing.send("x", to: "c-1", ifWanted: { true }) else { Issue.record("should not have started"); return }
 
         let nowhere = CodexConnector(home: CodexHome(path: "/nonexistent"), codex: { nil }, open: { _, _ in })
-        #expect(await nowhere.send("x", to: "c-1") == .notStarted("Codex was not found"))
+        #expect(await nowhere.send("x", to: "c-1", ifWanted: { true }) == .notStarted("Codex was not found"))
+
+        let ready = try FakeCodex()
+        #expect(await ready.connector().send("x", to: "c-1", ifWanted: { false }) == .notStarted("no longer wanted"))
+        #expect(ready.requests.isEmpty)
         #expect(await nowhere.quota() == .unreadable("could not start: Codex was not found"))
     }
 
@@ -109,17 +113,17 @@ struct SendingTests {
     func cutShort() async throws {
         let slow = try FakeCodex(queue: "exec sleep 30")
         let began = ContinuousClock.now
-        #expect(await slow.connector(limit: .milliseconds(300)).send("x", to: "c-1") == .unclear("cut short"))
+        #expect(await slow.connector(limit: .milliseconds(300)).send("x", to: "c-1", ifWanted: { true }) == .unclear("cut short"))
         #expect(ContinuousClock.now - began < .seconds(20))
 
         let killed = try FakeCodex(queue: "kill -9 $$")
-        #expect(await killed.connector().send("x", to: "c-1") == .unclear("cut short"))
+        #expect(await killed.connector().send("x", to: "c-1", ifWanted: { true }) == .unclear("cut short"))
     }
 
     @Test("Q1: a command that ignores the request to quit is stopped all the same")
     func stubborn() async throws {
         let fake = try FakeCodex(queue: "trap '' TERM; while :; do sleep 0.1; done")
-        #expect(await fake.connector(limit: .milliseconds(300)).send("x", to: "c-1") == .unclear("cut short"))
+        #expect(await fake.connector(limit: .milliseconds(300)).send("x", to: "c-1", ifWanted: { true }) == .unclear("cut short"))
     }
 
     @Test("Q1: a lot of output on both sides does not block")
@@ -128,7 +132,7 @@ struct SendingTests {
             i=0; while [ $i -lt 3000 ]; do echo "line $i with some text to fill the pipe"; echo "error $i with more text" >&2; i=$((i+1)); done
             echo 'Queued message last for thread c-1.'
             """)
-        #expect(await fake.connector().send("x", to: "c-1") == .queued(item: "last"))
+        #expect(await fake.connector().send("x", to: "c-1", ifWanted: { true }) == .queued(item: "last"))
     }
 
     @Test("Links only take what can be a conversation")
@@ -169,6 +173,10 @@ struct QuestionTests {
         // Not quite full, but certainly used up.
         #expect(try await quota(Self.limits("false", five: (99, soon), week: (30, nextWeek))) == .exhausted(.fiveHour, resetsAt: reset))
         #expect(try await quota(Self.limits("false", five: nil, week: nil)) == .unreadable("no more usage, but no reset time either"))
+        // The time has come, but the server is a little behind. That does not make it a weekly limit.
+        let past = soon - 7200
+        #expect(try await quota(Self.limits("false", five: (100, past), week: (30, nextWeek)))
+            == .exhausted(.fiveHour, resetsAt: Date(timeIntervalSince1970: Double(past))))
     }
 
     @Test("Q2: older versions only give figures")
@@ -211,6 +219,12 @@ struct QuestionTests {
             return answer
         }
         #expect(try await ask(#"[{"id":"t1","status":"failed","startedAt":900}]"#) == .no)
+        // Only a subtask ran out of quota.
+        #expect(try await ask(#"[{"id":"t1","status":"completed","startedAt":900}]"#) == .no)
+        for status in ["interrupted", "inProgress"] {
+            #expect(try await ask(#"[{"id":"t1","status":"\#(status)","startedAt":900}]"#)
+                == .yes(NewTurn(id: "t1", startedAt: Date(timeIntervalSince1970: 900), starter: .unknown)), "\(status)")
+        }
         #expect(try await ask(#"[{"id":"t2","status":"inProgress","startedAt":1100}]"#)
             == .yes(NewTurn(id: "t2", startedAt: Date(timeIntervalSince1970: 1100), starter: .unknown)))
         #expect(try await ask(#"[{"id":"t0","status":"completed"}]"#)
@@ -276,40 +290,55 @@ struct FollowTests {
     @Test("What Codex says right after the stop counts, then what the log says, then a guess")
     func figures() {
         let start = FakeSessions.start
+        let now = start + 5
         var known = stop
         known.limit = .init(window: .weekly, resetsAt: start + 90000, isCertain: false)
 
-        let live = known.quotaStop(title: "x", live: .exhausted(.fiveHour, resetsAt: start + 7200))
+        let live = known.quotaStop(title: "x", live: .exhausted(.fiveHour, resetsAt: start + 7200), now: now)
         #expect(live.window == .fiveHour && live.resetsAt == start + 7200 && !live.resetIsEstimate)
-        let logged = known.quotaStop(title: "x", live: .unreadable("offline"))
+        let logged = known.quotaStop(title: "x", live: .unreadable("offline"), now: now)
         #expect(logged.window == .weekly && logged.resetsAt == start + 90000 && logged.resetIsEstimate)
-        #expect(known.quotaStop(title: "x", live: .available).resetsAt == start + 90000)
-        let guessed = stop.quotaStop(title: "x", live: .unreadable("offline"))
+        #expect(known.quotaStop(title: "x", live: .available, now: now).resetsAt == start + 90000)
+        let guessed = stop.quotaStop(title: "x", live: .unreadable("offline"), now: now)
         #expect(guessed.window == .fiveHour && guessed.resetsAt == start + 5 * 3600 && guessed.resetIsEstimate)
-        #expect(stop.quotaStop(title: "x", live: .available).resetsAt == start)
+        #expect(stop.quotaStop(title: "x", live: .available, now: now).resetsAt == start)
+    }
+
+    @Test("An old stop has nothing to do with the limit that is used up today")
+    func oldStop() {
+        let start = FakeSessions.start
+        let days = start + 4 * 86400
+        var weekly = stop
+        weekly.limit = .init(window: .weekly, resetsAt: days - 3600)
+        #expect(!weekly.canUseLiveQuota(now: days))
+        let told = weekly.quotaStop(title: "x", live: .exhausted(.fiveHour, resetsAt: days + 7200), now: days)
+        #expect(told.window == .weekly && told.resetsAt == days - 3600)
+
+        // Without any figures in the log, only good news helps.
+        #expect(stop.canUseLiveQuota(now: days))
+        #expect(stop.quotaStop(title: "x", live: .exhausted(.weekly, resetsAt: days + 7200), now: days).resetsAt == start + 5 * 3600)
+        #expect(stop.quotaStop(title: "x", live: .available, now: days).resetsAt == start)
     }
 
     @Test("Events come out in order, with one question for stops at the same time")
     func events() async throws {
         let sessions = try FakeSessions()
         for id in ["a", "b"] {
-            try sessions.write(id, [L.meta(id)] + L.stoppedTurn("t-" + id, from: 10, to: 60), touched: 100)
+            try sessions.write(id, [L.meta(id)] + L.stoppedTurn("t-" + id, from: 10, to: 60), touched: 60)
         }
-        // The made-up logs are from May, so make them look recent.
-        for id in ["a", "b"] {
-            try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: sessions.path(id))
-        }
-        let resets = Int(Date().timeIntervalSince1970) + 1800
+        let resets = L.unix(1800)
         let fake = try FakeCodex(answers: [(
             "account/rateLimits/read",
             #"{"id":2,"result":{"ordinaryUsageAllowed":false,"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":\#(resets)}}}}"#
         )])
-        let connector = CodexConnector(home: sessions.home, codex: { fake.command }, open: { _, _ in })
+        var options = CodexConnector.Options()
+        options.now = { FakeSessions.start + 90 }
+        let connector = CodexConnector(home: sessions.home, codex: { fake.command }, open: { _, _ in }, options: options)
         let following = Task { await connector.follow() }
         var stops: [QuotaStop] = []
         for await event in connector.events {
             if case .stopped(let stop) = event { stops.append(stop) }
-            if stops.count == 2 { break }
+            if event == .caughtUp(.codex) { break }
         }
         following.cancel()
         #expect(stops.map(\.conversation) == ["a", "b"])

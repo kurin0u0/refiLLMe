@@ -119,6 +119,29 @@ private let t2 = StopID.turn("t2")
         #expect(bench.phase(t1) == .waiting)
     }
 
+    @Test("E4: neither does a pause or a closed lid")
+    func pauseDoesNotCount() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.wait(3660)
+        bench.on(.quota(.codex, .unreadable("timeout")))
+        bench.on(.setPaused(true))
+        bench.wait(7200)
+        bench.on(.setPaused(false))
+        bench.on(.quota(.codex, .unreadable("timeout")))
+        #expect(bench.phase(t1) == .waiting)
+
+        var closed = Surroundings()
+        closed.isOnPower = false
+        closed.isLidClosed = true
+        bench.on(.surroundings(closed))
+        bench.wait(7200)
+        bench.on(.surroundings(Surroundings()))
+        bench.on(.quota(.codex, .unreadable("timeout")))
+        #expect(bench.phase(t1) == .waiting)
+        #expect(!bench.notices.contains(.needsAttention(.quotaUnreadable)))
+    }
+
     @Test("E4: when only the conversation cannot be read, the user hears of it after 20 minutes too")
     func givesUpOnTheConversation() {
         var bench = Bench()
@@ -143,7 +166,7 @@ private let t2 = StopID.turn("t2")
         bench.wait(3660)
         bench.wait(Timing().answerLimit)
         #expect(bench.phase(t1) == .waiting)
-        #expect(bench.engine.record(t1)?.troubleSince != nil)
+        #expect(bench.engine.record(t1)?.failedAsks == 1)
     }
 }
 
@@ -278,8 +301,23 @@ private let t2 = StopID.turn("t2")
         bench.on(.stopped(.sample()))
         bench.reachSending(t1)
         bench.on(.sent(t1, .unclear("timeout")))
-        bench.on(.turn("t2", at: bench.now + 1, by: .unknown))
+        // Whose turn is it? Ours, unless the message is still in the queue.
+        #expect(bench.on(.turn("t2", at: bench.now + 1, by: .unknown)) == [.look(t1, conversation: "c1")])
+        // Too early to be sure.
+        bench.on(.looked(t1, .missing))
+        #expect(bench.phase(t1) == .verifying)
+        #expect(bench.wait(30) == [.look(t1, conversation: "c1")])
+        bench.on(.looked(t1, .missing))
         #expect(bench.outcome(t1) == .continued)
+
+        var other = Bench()
+        other.on(.stopped(.sample()))
+        other.reachSending(t1)
+        other.on(.sent(t1, .unclear("timeout")))
+        other.on(.turn("t2", at: other.now + 1, by: .unknown))
+        #expect(other.on(.looked(t1, .found(item: "q1"))) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        other.on(.withdrawn(t1, .withdrawn))
+        #expect(other.outcome(t1) == .continuedByUser)
     }
 
     @Test("E9: a restart in the middle of sending never sends again")
@@ -360,7 +398,8 @@ private let t2 = StopID.turn("t2")
         #expect(bench.engine.isSettled)
         #expect(bench.phase(t1) == .waiting)
         #expect(!bench.engine.state.isPaused)
-        #expect(bench.on(.launched) == [.askQuota(.codex)])
+        #expect(bench.on(.launched) == [])
+        #expect(bench.on(.caughtUp(.codex)) == [.askQuota(.codex)])
     }
 
     @Test("E11: the user continues by hand while ours is queued")
@@ -473,6 +512,7 @@ private let t2 = StopID.turn("t2")
         settings.unmanaged = []
         bench.on(.changeSettings(settings))
         bench.on(.launched)
+        bench.on(.caughtUp(.codex))
         #expect(bench.on(.stopped(.sample())) == [])
         bench.wait(7200)
         #expect(bench.sends(t1) == 1)
@@ -503,8 +543,126 @@ private let t2 = StopID.turn("t2")
 
         bench.on(.setPaused(false))
         bench.on(.launched)
+        bench.on(.caughtUp(.codex))
         bench.wait(7200)
         #expect(bench.sends(t1) == 1)
+    }
+
+    @Test("E11: a message whose whereabouts are not known is looked for at once, and again later", arguments: [
+        (SendResult.failed("exit 101"), Outcome.skipped as Outcome?), (.unclear("cut short"), nil),
+    ])
+    func cancelWhileVerifying(result: SendResult, outcome: Outcome?) {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, result))
+        bench.wait(5)
+        #expect(bench.on(.skip(t1)) == [.look(t1, conversation: "c1")])
+        bench.wait(2)
+        bench.on(.looked(t1, .missing))
+        #expect(!bench.engine.isSettled)
+        #expect(bench.wait(22) == [])
+        #expect(bench.wait(1) == [.look(t1, conversation: "c1")])
+        bench.on(.looked(t1, .missing))
+        #expect(bench.outcome(t1) == outcome)
+        if outcome == nil { #expect(bench.reason(t1) == .mayStillRun) }
+
+        var other = Bench()
+        other.on(.stopped(.sample()))
+        other.reachSending(t1)
+        other.on(.sent(t1, result))
+        other.on(.setPaused(true))
+        #expect(other.on(.looked(t1, .found(item: "q3"))) == [.withdraw(t1, conversation: "c1", item: "q3")])
+        other.on(.withdrawn(t1, .withdrawn))
+        #expect(other.phase(t1) == .waiting)
+    }
+
+    @Test("E11: a command that has not started yet can still be called off")
+    func isWanted() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        let number = bench.numbers[t1]!
+        #expect(bench.engine.isWanted(number))
+        #expect(!bench.engine.isWanted(number - 1))
+        bench.on(.setPaused(true))
+        #expect(!bench.engine.isWanted(number))
+        bench.on(.sent(t1, .notStarted("no longer wanted")))
+        #expect(bench.phase(t1) == .waiting)
+        #expect(bench.engine.record(t1)?.attempts == 0)
+    }
+
+    // MARK: The conversation stops again while a message is out
+
+    @Test("E11: the user continued and ran out as well, and we hear of the stop first")
+    func stopBeforeTurn() {
+        var bench = queued()
+        let second = QuotaStop.sample("t2", at: bench.now + 5, resetsIn: 7200)
+        bench.wait(6)
+        #expect(bench.on(.stopped(second)) == [.withdraw(t1, conversation: "c1", item: "q1"), .notify(Notice(.waiting, second))])
+        bench.on(.turn("t2", at: bench.now - 4, by: .user))
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.outcome(t1) == .continuedByUser)
+        #expect(bench.phase(t2) == .waiting)
+        #expect(bench.engine.state.chains["c1"] == nil)
+
+        bench.reachSending(t2)
+        #expect(bench.sends(t1) == 1)
+        #expect(bench.sends(t2) == 1)
+    }
+
+    @Test("E11: the other way round, the stop must not hide a message that is still being taken back")
+    func stopWhileWithdrawing() {
+        var bench = queued()
+        bench.on(.turn("t2", at: bench.now + 1, by: .user))
+        #expect(bench.phase(t1) == .withdrawing)
+        bench.wait(5)
+        bench.on(.stopped(.sample("t2", at: bench.now)))
+        #expect(bench.phase(t1) == .withdrawing)
+
+        // It stays in the queue. The new stop must not get a second one.
+        bench.on(.withdrawn(t1, .failed("no answer")))
+        #expect(bench.outcome(t1) == .continuedByUser)
+        #expect(bench.reason(t2) == .mayStillRun)
+        #expect(bench.notices.last == .needsAttention(.mayStillRun))
+        bench.wait(7200)
+        #expect(bench.sends(t2) == 0)
+
+        // The user wants to go on: the old message will do.
+        #expect(bench.on(.continueNow(t2)) == [.look(t2, conversation: "c1")])
+        bench.on(.looked(t2, .found(item: "q1")))
+        #expect(bench.phase(t2) == .queued)
+        bench.on(.turn("t3", at: bench.now))
+        #expect(bench.outcome(t2) == .continued)
+        #expect(bench.sends(t2) == 0)
+    }
+
+    @Test("E11: a new stop waits until the message for the one before is accounted for")
+    func waitsForEarlier() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.wait(5)
+        // Its quota is back already.
+        bench.on(.stopped(.sample("t2", at: bench.now, resetsIn: -120)))
+        #expect(bench.phase(t1) == .sending)
+        #expect(bench.phase(t2) == .waiting)
+        #expect(bench.engine.nextDue() == bench.engine.record(t1)?.due)
+
+        #expect(bench.on(.sent(t1, .queued(item: "q1"))) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        #expect(bench.engine.nextDue() == bench.engine.record(t1)?.due)
+        #expect(bench.on(.withdrawn(t1, .withdrawn)) == [.askQuota(.codex)])
+        #expect(bench.phase(t2) == .askingQuota)
+    }
+
+    @Test("E11: ours started before the user's turn, so there is nothing to worry about")
+    func ranBefore() {
+        var bench = queued()
+        bench.on(.turn("t3", at: bench.now + 9, by: .user))
+        bench.on(.withdrawn(t1, .gone))
+        #expect(bench.phase(t1) == .queued)
+        #expect(bench.wait(40) == [])
+        #expect(bench.outcome(t1) == .continuedByUser)
     }
 
     @Test("A restart while taking back asks again")
@@ -513,6 +671,30 @@ private let t2 = StopID.turn("t2")
         bench.on(.skip(t1))
         bench.engine = Engine(state: bench.engine.state, settings: bench.engine.settings)
         #expect(bench.on(.launched) == [.withdraw(t1, conversation: "c1", item: "q1")])
+    }
+}
+
+@Suite struct Launching {
+    @Test("E9: what happened while the app was closed comes first")
+    func catchesUp() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.wait(60)
+        bench.engine = Engine(state: bench.engine.state, settings: bench.engine.settings)
+        bench.now += 7200
+        #expect(bench.on(.launched) == [])
+        #expect(bench.engine.nextDue() == nil)
+        // Its access can no longer be read.
+        bench.on(.stopped(.sample(access: .unreadable)))
+        #expect(bench.on(.caughtUp(.codex)) == [])
+        #expect(bench.phase(t1) == .remindOnly)
+
+        var other = Bench()
+        other.on(.stopped(.sample()))
+        other.now += 7200
+        other.on(.launched)
+        #expect(other.on(.caughtUp(.antigravity)) == [])
+        #expect(other.on(.caughtUp(.codex)) == [.askQuota(.codex)])
     }
 }
 
@@ -803,11 +985,13 @@ private let t2 = StopID.turn("t2")
         #expect(verdict(.sample(access: .full)) == .remind(.fullAccess))
         #expect(verdict(.sample(access: .full)) { $0.fullAccess = .remindOnly } == .remind(.fullAccess))
         #expect(verdict(.sample(access: .full)) { $0.fullAccess = .continueToo } == .proceed)
-        let busy = Chain(startedTurn: "t0", continuedAt: Bench.start, inARow: 10)
+        let busy = Chain(startedTurn: "t1", continuedAt: Bench.start - 3600, inARow: 10)
         #expect(verdict(chain: busy) == .remind(.tooManyInARow))
         #expect(verdict(chain: busy) { $0.maxInARow = 11 } == .proceed)
-        let refused = Chain(startedTurn: "t0", continuedAt: Bench.start, inARow: 3, turnedAway: 3)
+        #expect(verdict(.sample("t2"), chain: busy) == .proceed)
+        let refused = Chain(startedTurn: "t1", continuedAt: Bench.start - 10, inARow: 3, turnedAway: 2)
         #expect(verdict(chain: refused) == .attention(.turnedAway))
+        #expect(verdict(.sample(at: Bench.start + 600), chain: refused) == .proceed)
         #expect(verdict() == .proceed)
     }
 
@@ -864,8 +1048,11 @@ private let t2 = StopID.turn("t2")
         bench.on(.turn("mine", at: bench.now + 1, by: .user))
         bench.wait(600)
         bench.on(.stopped(.sample("mine", at: bench.now)))
-        #expect(bench.engine.state.chains["c1"] == nil)
         #expect(bench.phase(.turn("mine")) == .waiting)
+        bench.reachSending(.turn("mine"))
+        bench.on(.sent(.turn("mine"), .queued(item: nil)))
+        bench.on(.turn("next", at: bench.now))
+        #expect(bench.engine.state.chains["c1"]?.inARow == 1)
     }
 
     @Test("E14: turned away three times in a row")
@@ -876,16 +1063,25 @@ private let t2 = StopID.turn("t2")
         #expect(bench.reason(last) == .turnedAway)
     }
 
-    @Test("A stop that arrives before its turn was seen still counts as continued")
-    func missedTurn() {
+    @Test("E14: also when each stop is told before its turn, so that nobody knows who started it")
+    func turnedAwayUnseen() {
         var bench = Bench()
-        bench.on(.stopped(.sample()))
-        bench.reachSending(t1)
-        bench.on(.sent(t1, .queued(item: "q1")))
-        bench.wait(3)
-        bench.on(.stopped(.sample("t2", at: bench.now)))
-        #expect(bench.outcome(t1) == .continued)
-        #expect(bench.phase(t2) == .waiting)
-        #expect(bench.engine.state.chains["c1"]?.turnedAway == 1)
+        var id = StopID.turn("r0")
+        bench.on(.stopped(.sample("r0")))
+        for round in 1...3 {
+            bench.reachSending(id)
+            bench.on(.sent(id, .queued(item: "q\(round)")))
+            bench.wait(10)
+            bench.on(.stopped(.sample("r\(round)", at: bench.now)))
+            bench.on(.withdrawn(id, .gone))
+            #expect(bench.outcome(id) == .continued)
+            id = .turn("r\(round)")
+            #expect(bench.phase(id) == .waiting)
+        }
+        #expect(bench.engine.state.chains["c1"]?.inARow == 3)
+        bench.reachSending(id)
+        #expect(bench.sends(id) == 0)
+        #expect(bench.reason(id) == .turnedAway)
+        #expect(bench.notices.last == .needsAttention(.turnedAway))
     }
 }

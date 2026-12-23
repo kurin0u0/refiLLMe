@@ -6,6 +6,8 @@ enum LogEvent: Equatable, Sendable {
     /// The newest turn of a main conversation has begun or got further.
     case turn(conversation: String, TurnMark)
     case stopped(LoggedStop, title: String)
+    /// All logs have been read once.
+    case caughtUp
 }
 
 /// Keeps track of all recent conversations by reading their logs.
@@ -25,13 +27,15 @@ struct LogReader: Sendable {
     }
 
     let home: CodexHome
+    private let open: @Sendable (String) throws -> ConversationLog
     private var files: [String: File] = [:]
     private var names = NameIndex()
     private var toldTurns: [String: TurnMark] = [:]
     private var toldStops: [String: Told] = [:]
 
-    init(home: CodexHome) {
+    init(home: CodexHome, open: @escaping @Sendable (String) throws -> ConversationLog = { try ConversationLog(path: $0) }) {
         self.home = home
+        self.open = open
     }
 
     /// Looks at every log that has changed since the last time.
@@ -61,13 +65,13 @@ struct LogReader: Sendable {
 
     private mutating func read(_ path: String, _ stamp: FileStamp) {
         var file = files[path] ?? File(stamp: stamp)
-        guard files[path] == nil || file.stamp != stamp || file.head == nil else { return }
+        guard files[path] == nil || file.stamp != stamp || file.log == nil else { return }
         file.stamp = stamp
         // Problems are left for the next look: the file may be half written or just being replaced.
         if file.head == nil { file.head = try? ConversationLog.head(path: path) }
         if file.head != nil {
             do {
-                if file.log == nil { file.log = try ConversationLog(path: path) } else { try file.log?.update(path: path) }
+                if file.log == nil { file.log = try open(path) } else { try file.log?.update(path: path) }
             } catch {
                 file.log = nil
             }

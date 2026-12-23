@@ -11,6 +11,7 @@ public final class CodexConnector: AgentConnector {
         public var sendLimit: Duration = .seconds(120)
         /// A stop should be in the list within a minute, so do not wait longer than this for exact figures.
         public var stopQuestionLimit: Duration = .seconds(15)
+        public var now: @Sendable () -> Date = { Date() }
 
         public init() {}
     }
@@ -35,7 +36,7 @@ public final class CodexConnector: AgentConnector {
         self.codex = codex
         self.open = open
         self.options = options
-        watcher = LogWatcher(home: home, interval: options.interval)
+        watcher = LogWatcher(home: home, interval: options.interval, now: options.now)
         (events, report) = AsyncStream.makeStream(of: Event.self)
     }
 
@@ -52,11 +53,14 @@ public final class CodexConnector: AgentConnector {
                     id: turn.id, startedAt: turn.startedAt, starter: turn.starter
                 )))
             case .stopped(let stop, let title):
+                let now = options.now()
                 // One answer serves all conversations that stopped before it was given.
-                if lastAnswer.map({ $0.at < stop.stoppedAt || Date().timeIntervalSince($0.at) > 30 }) ?? true {
-                    lastAnswer = (await quota(within: options.stopQuestionLimit), Date())
+                if stop.canUseLiveQuota(now: now), lastAnswer.map({ $0.at < stop.stoppedAt || now.timeIntervalSince($0.at) > 30 }) ?? true {
+                    lastAnswer = (await quota(within: options.stopQuestionLimit), options.now())
                 }
-                report.yield(.stopped(stop.quotaStop(title: title, live: lastAnswer?.answer ?? .unreadable("not asked"))))
+                report.yield(.stopped(stop.quotaStop(title: title, live: lastAnswer?.answer, now: now)))
+            case .caughtUp:
+                report.yield(.caughtUp(.codex))
             }
         }
         await watcher.stop()
@@ -70,7 +74,7 @@ public final class CodexConnector: AgentConnector {
         do {
             return try await talk(limit: limit) { server in
                 try await server.ask("account/rateLimits/read", AppServer.Nothing(), for: RateLimits.self)
-            }.answer(now: Date())
+            }.answer(now: options.now())
         } catch {
             return .unreadable(Self.text(error))
         }
@@ -94,8 +98,11 @@ public final class CodexConnector: AgentConnector {
 
     // MARK: - Sending
 
-    public func send(_ text: String, to conversation: String) async -> SendResult {
+    public func send(
+        _ text: String, to conversation: String, ifWanted: @Sendable () async -> Bool
+    ) async -> SendResult {
         guard let codex = await codex() else { return .notStarted("Codex was not found") }
+        guard await ifWanted() else { return .notStarted("no longer wanted") }
         let message = ContinueMessage.isOurs(text) ? text : ContinueMessage.marker + " " + text
         let result = await Command.run(
             codex.path, ["queue", "--thread", conversation, "--message", message],
@@ -193,8 +200,14 @@ public final class CodexConnector: AgentConnector {
 }
 
 extension LoggedStop {
-    /// Joins what the log knows with what Codex said right after the stop.
-    func quotaStop(title: String, live: QuotaAnswer) -> QuotaStop {
+    /// What Codex says about the quota right now has to do with a stop only when that has just happened.
+    /// Later it can be about another limit, which another conversation ran into.
+    private func isFresh(now: Date) -> Bool { now.timeIntervalSince(stoppedAt) < 10 * 60 }
+
+    func canUseLiveQuota(now: Date) -> Bool { isFresh(now: now) || limit == nil }
+
+    /// Joins what the log knows with what Codex says now.
+    func quotaStop(title: String, live: QuotaAnswer?, now: Date) -> QuotaStop {
         var stop = QuotaStop(
             id: StopID(agent: .codex, turn: turn), conversation: conversation, title: title, stoppedAt: stoppedAt,
             // Nobody knows. Five hours is the longest the short limit can take, and the quota is asked again then.
@@ -207,14 +220,14 @@ extension LoggedStop {
             stop.resetIsEstimate = !limit.isCertain
         }
         switch live {
-        case .exhausted(let window, let resetsAt):
+        case .exhausted(let window, let resetsAt) where isFresh(now: now):
             stop.window = window
             stop.resetsAt = resetsAt
             stop.resetIsEstimate = false
         case .available where limit == nil:
             // Usable again already, and the log does not say otherwise.
             stop.resetsAt = stoppedAt
-        case .available, .unreadable:
+        case .exhausted, .available, .unreadable, nil:
             break
         }
         return stop

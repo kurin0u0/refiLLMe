@@ -32,15 +32,16 @@ struct RateLimits: Decodable {
     func answer(now: Date) -> QuotaAnswer {
         if ordinaryUsageAllowed == true { return .available }
         let windows = (rateLimitsByLimitId?["codex"] ?? rateLimits)?.windows ?? []
-        let open = windows.filter { $0.resetsAt > now }
+        let full = windows.filter(\.isFull)
         let hit: LimitWindow?
         if ordinaryUsageAllowed == false {
-            // It is certain that something is used up, so the fullest window will do when none reads 100 %.
-            hit = open.filter(\.isFull).max { $0.resetsAt < $1.resetsAt } ?? open.max { $0.usedPercent < $1.usedPercent }
+            // Something is used up for certain. The time of a full window may have come without the server having
+            // noticed yet: then it is still this one. When none reads 100 %, the fullest will do.
+            hit = full.max { $0.resetsAt < $1.resetsAt } ?? windows.max { $0.usedPercent < $1.usedPercent }
             guard hit != nil else { return .unreadable("no more usage, but no reset time either") }
         } else {
             guard !windows.isEmpty else { return .unreadable("no figures") }
-            hit = open.filter(\.isFull).max { $0.resetsAt < $1.resetsAt }
+            hit = full.filter { $0.resetsAt > now }.max { $0.resetsAt < $1.resetsAt }
         }
         guard let hit else { return .available }
         return .exhausted(
@@ -54,14 +55,19 @@ struct TurnList: Decodable {
     struct Turn: Decodable {
         var id: String
         var startedAt: Double?
+        var status: String?
+
+        /// Stopped by the user, or still going. Out of quota would be `failed`. When only a subtask ran out,
+        /// the turn itself is `completed`.
+        var needsNothing: Bool { status == "interrupted" || status == "inProgress" }
     }
 
     var data: [Turn]
 
-    /// Whether the turn that stopped is still the last one.
+    /// Whether the turn that stopped is still the last one, and still stopped.
     func answer(from turn: String, since: Date) -> MovedOnAnswer {
         guard let last = data.first else { return .unreadable("no turns") }
-        guard last.id != turn else { return .no }
+        guard last.id != turn || last.needsNothing else { return .no }
         // Also when the user has gone back to an earlier point: it is no longer the conversation that stopped.
         return .yes(NewTurn(id: last.id, startedAt: last.startedAt.map(Date.init(timeIntervalSince1970:)) ?? since, starter: .unknown))
     }

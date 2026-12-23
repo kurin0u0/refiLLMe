@@ -12,13 +12,17 @@ private actor FakeAgent: AgentConnector {
     private(set) var calls: [String] = []
     private var sendResult = SendResult.queued(item: "q1")
     private var onSend: @Sendable () -> Void = {}
+    private var beforeSending: @Sendable () async -> Void = {}
 
-    init() {
+    init(isCaughtUp: Bool = true) {
         (events, report) = AsyncStream.makeStream()
+        if isCaughtUp { report.yield(.caughtUp(.codex)) }
     }
 
     func answer(sendWith result: SendResult) { sendResult = result }
     func whenSending(_ action: @escaping @Sendable () -> Void) { onSend = action }
+    /// While looking for the command, for example.
+    func whenPreparing(_ action: @escaping @Sendable () async -> Void) { beforeSending = action }
 
     func quota() async -> QuotaAnswer {
         calls.append("quota")
@@ -30,7 +34,11 @@ private actor FakeAgent: AgentConnector {
         return .no
     }
 
-    func send(_ text: String, to conversation: String) async -> SendResult {
+    func send(
+        _ text: String, to conversation: String, ifWanted: @Sendable () async -> Bool
+    ) async -> SendResult {
+        await beforeSending()
+        guard await ifWanted() else { return .notStarted("no longer wanted") }
         calls.append("send \(conversation) \(text)")
         onSend()
         return sendResult
@@ -129,6 +137,62 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         agent.report.yield(.stopped(stop()))
         #expect(await wait { await runner.snapshot.state.records.first?.attempts == 1 })
         #expect(await agent.calls == ["quota", "movedOn c1 t1"])
+    }
+
+    @Test("What could not be saved is saved as soon as the disk allows it")
+    func savesLater() async throws {
+        let runner = try runner()
+        await runner.start()
+        agent.report.yield(.stopped(stop(resetsIn: 3600)))
+        #expect(await wait { await runner.snapshot.state.records.count == 1 })
+        let file = folder.url.appendingPathComponent("state.json")
+        let kept = try Data(contentsOf: file)
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file.appendingPathComponent("x"), withIntermediateDirectories: true)
+
+        await runner.handle(.skip(StopID(agent: .codex, turn: "t1")))
+        #expect(await !runner.snapshot.isSaved)
+        #expect(await !runner.prepareToQuit(within: .seconds(1)))
+
+        try FileManager.default.removeItem(at: file)
+        try kept.write(to: file)
+        #expect(await wait { await runner.snapshot.isSaved })
+        #expect(try store.load(now: Date()).state.records.first?.outcome == .skipped)
+    }
+
+    @Test("Nothing goes out once it is no longer wanted, even in the last moment", arguments: [Event.setPaused(true), .skip(StopID(agent: .codex, turn: "t1"))])
+    func changesItsMind(event: Event) async throws {
+        let runner = try runner()
+        await agent.whenPreparing { await runner.handle(event) }
+        await runner.start()
+        agent.report.yield(.stopped(stop()))
+        #expect(await wait {
+            guard await agent.calls.count == 2, let record = await runner.snapshot.state.records.first else { return false }
+            // Skipped, or waiting for the end of the pause.
+            return record.phase == .done || (record.phase == .waiting && record.cancellation == nil)
+        })
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await agent.calls == ["quota", "movedOn c1 t1"])
+    }
+
+    @Test("Does nothing before the agent has told what happened in the meantime")
+    func waitsForNews() async throws {
+        let first = try runner()
+        await first.start()
+        await first.handle(.stopped(stop(resetsIn: 3600)))
+        await first.stop()
+        var state = try store.load(now: Date()).state
+        state.records[0].due = Date() - 60
+        try store.save(state)
+
+        let late = FakeAgent(isCaughtUp: false)
+        let second = Runner(contents: try store.load(now: Date()), store: store, connectors: [late], hooks: .init(message: { _ in "go on" }))
+        await second.start()
+        // The conversation went on while the app was closed.
+        late.report.yield(.turnStarted(.codex, conversation: "c1", NewTurn(id: "t2", startedAt: Date(), starter: .user)))
+        late.report.yield(.caughtUp(.codex))
+        #expect(await wait { await second.snapshot.state.records.first?.outcome == .continuedByUser })
+        #expect(await late.calls.isEmpty)
     }
 
     @Test("Acts by itself when the time comes")

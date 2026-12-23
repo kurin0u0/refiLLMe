@@ -10,6 +10,7 @@ actor LogWatcher {
     private let now: @Sendable () -> Date
     private var reader: LogReader
     private var loop: Task<Void, Never>?
+    private var isCaughtUp = false
     #if os(macOS)
     private var watch: FolderWatch?
     #endif
@@ -48,6 +49,10 @@ actor LogWatcher {
 
     private func scan() {
         reader.scan(now: now()).forEach { report.yield($0) }
+        if !isCaughtUp {
+            isCaughtUp = true
+            report.yield(.caughtUp)
+        }
     }
 
     private func check(_ paths: [String]) {

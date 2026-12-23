@@ -39,7 +39,6 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     /// What the user wants done with a message that is already on its way.
     public enum Cancellation: String, Codable, Sendable {
         case skipped
-        case continuedByUser
         /// Paused or quit: take it back and wait.
         case hold
     }
@@ -58,11 +57,15 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     public var attempts = 0
     /// False when the last send may have gone out.
     public var mayRetry = true
+    /// From then on, a message that is not in the queue was not sent.
+    public var certainAt: Date?
     public var queueItem: String?
     public var wakes = 0
-    /// Unanswered questions since then, counting only time online.
-    public var troubleSince: Date?
+    /// Questions in a row that could not be answered although the Mac was online.
+    public var failedAsks = 0
     public var cancellation: Cancellation?
+    /// The newest turn since the stop, seen while a message of ours may still be out.
+    public var newTurn: NewTurn?
 
     public var id: StopID { stop.id }
 
@@ -75,6 +78,12 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var isActive: Bool { phase != .done }
+
+    /// A message that is on its way has to come back.
+    var isUnwanted: Bool { cancellation != nil || newTurn != nil }
+
+    /// Started by our message or by the user. The queue tells.
+    var turnOfUnknownOrigin: NewTurn? { newTurn?.starter == .unknown ? newTurn : nil }
 
     /// A message of ours may be in the agent's queue, or on its way there.
     /// Not to be told from `queueItem`, which is only known when all went well.

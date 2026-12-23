@@ -77,7 +77,6 @@ struct RunCommand {
         var timing = Timing()
         timing.afterReset /= speed
         timing.askAgain /= speed
-        timing.giveUpAsking /= speed
         timing.beforeLooking /= speed
         // Codex looks at its queue every 10 seconds, however fast we are.
         timing.beforeQuietWake = max(timing.beforeQuietWake / speed, 12)
