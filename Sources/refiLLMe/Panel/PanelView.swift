@@ -53,7 +53,7 @@ struct PanelBody: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            CupLogo().frame(width: 18, height: 18)
+            CupLogo()
             Text(verbatim: AppInfo.name).font(.system(size: 14, weight: .semibold))
             Spacer()
             Button(texts(content.isPaused ? .resume : .pauseAll)) { act(.setPaused(!content.isPaused)) }

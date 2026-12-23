@@ -101,13 +101,19 @@ jobs:
       - name: Package
         run: tools/app/package.sh
 
+      # Before the pictures, so that trouble with those does not cost the app.
+      - name: Keep the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: refiLLMe
+          path: build/refiLLMe.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Try notifications and the login item
         run: |
           cp -R build/refiLLMe.app /Applications/
-          open -n -W /Applications/refiLLMe.app --args --probe "$PWD/build/probe.json" &
-          sleep 6
-          screencapture -x build/probe.png || true
-          wait
+          open -n -W /Applications/refiLLMe.app --args --probe "$PWD/build/probe.json"
           cat build/probe.json
 
       - name: Draw the icon and the panel
@@ -115,9 +121,9 @@ jobs:
           build/refiLLMe.app/Contents/MacOS/refiLLMe --gallery build/gallery.png
           open -n /Applications/refiLLMe.app --args --demo
           sleep 4
-          screencapture -x build/panel.png || true
+          screencapture -x build/panel.png
 
-      # AI reviewers can read this log but not download the files below.
+      # AI reviewers can read this log but not download files.
       - name: Print the pictures as base64
         run: |
           for name in gallery panel; do
@@ -125,16 +131,3 @@ jobs:
             echo "picture $name"
             base64 -i "$RUNNER_TEMP/$name.jpg"
           done
-
-      - name: Keep the app
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: refiLLMe
-          path: |
-            build/refiLLMe.zip
-            build/probe.json
-            build/probe.png
-            build/gallery.png
-            build/panel.png
-          if-no-files-found: error
-          retention-days: 14

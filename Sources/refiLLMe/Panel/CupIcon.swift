@@ -18,27 +18,29 @@ enum Cup {
     }
 
     static var glass: [CGPoint] { [topLeft, topRight, bottomRight, bottomLeft] }
+
+    /// For AppKit. SwiftUI's `Canvas` needs Metal, which the Macs of GitHub Actions do not have.
+    static func path(_ points: [CGPoint], _ size: CGFloat) -> NSBezierPath {
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: points[0].x * size, y: points[0].y * size))
+        points.dropFirst().forEach { path.line(to: NSPoint(x: $0.x * size, y: $0.y * size)) }
+        path.close()
+        path.lineJoinStyle = .round
+        return path
+    }
 }
 
 /// The cup in the menu bar: full when nothing waits, empty while something does, with a mark when the user is needed.
 enum MenuBarIcon {
     static func image(_ icon: PanelContent.Icon, size: CGFloat = 18) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
-            func path(_ points: [CGPoint]) -> NSBezierPath {
-                let path = NSBezierPath()
-                path.move(to: NSPoint(x: points[0].x * size, y: points[0].y * size))
-                points.dropFirst().forEach { path.line(to: NSPoint(x: $0.x * size, y: $0.y * size)) }
-                path.close()
-                path.lineJoinStyle = .round
-                return path
-            }
             NSColor.black.set()
-            let glass = path(Cup.glass)
+            let glass = Cup.path(Cup.glass, size)
             glass.lineWidth = size * 0.085
             glass.stroke()
             switch icon {
             case .idle:
-                path(Cup.drink(level: 0.86, inset: 0.115)).fill()
+                Cup.path(Cup.drink(level: 0.86, inset: 0.115), size).fill()
             case .waiting:
                 break
             case .attention:
@@ -55,17 +57,18 @@ enum MenuBarIcon {
 
 /// The cup in colour, for the head of the panel.
 struct CupLogo: View {
+    var size: CGFloat = 18
+
     var body: some View {
-        Canvas { context, size in
-            func path(_ points: [CGPoint]) -> Path {
-                Path { path in
-                    path.addLines(points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) })
-                    path.closeSubpath()
-                }
-            }
-            context.fill(path(Cup.drink(level: 0.5, inset: 0.03)), with: .color(.refill))
-            context.stroke(path(Cup.glass), with: .color(.primary), style: StrokeStyle(lineWidth: size.width * 0.1, lineJoin: .round))
-        }
+        Image(nsImage: NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
+            NSColor(Color.refill).set()
+            Cup.path(Cup.drink(level: 0.5, inset: 0.03), size).fill()
+            NSColor.labelColor.set()
+            let glass = Cup.path(Cup.glass, size)
+            glass.lineWidth = size * 0.1
+            glass.stroke()
+            return true
+        })
         .accessibilityHidden(true)
     }
 }
