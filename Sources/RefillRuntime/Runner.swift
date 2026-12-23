@@ -104,31 +104,34 @@ public actor Runner {
         switch effect {
         case .notify(let notice):
             hooks.notify(notice)
-        case .askQuota(let agent):
-            ask(agent) { .quota(agent, await $0.quota()) }
-        case .askMovedOn(let id, let conversation, let since):
-            ask(id.agent) { .movedOn(id, await $0.movedOn(conversation, from: id.turn, since: since)) }
-        case .send(let id, let conversation):
-            guard isSaved else {
-                // Without a record on disk a crash could lead to a second message, so do not send at all.
-                Task { handle(.sent(id, .notStarted("the list could not be saved"))) }
-                return
-            }
-            let text = hooks.message(id.agent)
-            ask(id.agent) { .sent(id, await $0.send(text, to: conversation)) }
-        case .look(let id, let conversation):
-            ask(id.agent) { .looked(id, await $0.findQueued(in: conversation)) }
-        case .withdraw(let id, let conversation, let item):
-            ask(id.agent) { .withdrawn(id, await $0.withdraw(item, from: conversation)) }
+        case .ask(let question):
+            ask(question, isSaved: isSaved)
         case .wake(let id, let conversation, let quietly):
             guard let connector = connectors[id.agent] else { return }
             Task { await connector.wake(conversation, quietly: quietly) }
         }
     }
 
-    private func ask(_ agent: Agent, _ question: @escaping @Sendable (any AgentConnector) async -> Event) {
-        guard let connector = connectors[agent] else { return }
-        Task { handle(await question(connector)) }
+    private func ask(_ question: Question, isSaved: Bool) {
+        guard let connector = connectors[question.stop.agent] else { return }
+        Task {
+            let answer: Answer = switch question.kind {
+            case .quota:
+                .quota(await connector.quota())
+            case .movedOn(let since):
+                .movedOn(await connector.movedOn(question.conversation, from: question.stop.turn, since: since))
+            case .send where !isSaved:
+                // Without a record on disk a crash could lead to a second message, so do not send at all.
+                .sent(.notStarted("the list could not be saved"))
+            case .send:
+                .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation))
+            case .look:
+                .looked(await connector.findQueued(in: question.conversation))
+            case .withdraw(let item):
+                .withdrawn(await connector.withdraw(item, from: question.conversation))
+            }
+            handle(.answer(question.number, answer))
+        }
     }
 
     /// Wakes up when the engine next has something to do. Checks the wall clock at least once a

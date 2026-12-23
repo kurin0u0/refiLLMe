@@ -119,6 +119,23 @@ private let t2 = StopID.turn("t2")
         #expect(bench.phase(t1) == .waiting)
     }
 
+    @Test("E4: when only the conversation cannot be read, the user hears of it after 20 minutes too")
+    func givesUpOnTheConversation() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.wait(3660)
+        let first = bench.now
+        while bench.phase(t1) == .askingQuota, bench.now.timeIntervalSince(first) < 7200 {
+            bench.on(.quota(.codex, .available))
+            bench.on(.movedOn(t1, .unreadable("changed")))
+            if bench.phase(t1) == .waiting { bench.wait(60) }
+        }
+        #expect(bench.now.timeIntervalSince(first) == 1200)
+        #expect(bench.reason(t1) == .conversationUnreadable)
+        #expect(bench.sends(t1) == 0)
+        #expect(bench.notices.last == .needsAttention(.conversationUnreadable))
+    }
+
     @Test("An answer that never comes counts as unreadable")
     func lostAnswer() {
         var bench = Bench()
@@ -140,6 +157,39 @@ private let t2 = StopID.turn("t2")
         bench.on(.movedOn(t1, .yes(NewTurn(id: "t2", startedAt: bench.now, starter: .user))))
         #expect(bench.outcome(t1) == .continuedByUser)
         #expect(bench.sends(t1) == 0)
+    }
+
+    @Test("E5: an answer from before a pause does not count after it")
+    func lateAnswer() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.wait(3660)
+        bench.on(.quota(.codex, .available))
+        let before = bench.numbers[t1]!
+        bench.on(.setPaused(true))
+        // The user goes on by hand, and the log has not told us yet.
+        bench.on(.setPaused(false))
+        bench.on(.quota(.codex, .available))
+        #expect(bench.phase(t1) == .checking)
+
+        #expect(bench.on(.answer(before, .movedOn(.no))) == [])
+        #expect(bench.phase(t1) == .checking)
+        bench.on(.movedOn(t1, .yes(NewTurn(id: "t2", startedAt: bench.now, starter: .user))))
+        #expect(bench.outcome(t1) == .continuedByUser)
+        #expect(bench.sends(t1) == 0)
+    }
+
+    @Test("An answer counts once, and only while it is waited for")
+    func answersOnce() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        let number = bench.numbers[t1]!
+        bench.wait(Timing.answerLimit)
+        #expect(bench.phase(t1) == .verifying)
+        #expect(bench.on(.answer(number, .sent(.notStarted("late")))) == [])
+        #expect(bench.phase(t1) == .verifying)
+        #expect(bench.on(.answer(0, .quota(.available))) == [])
     }
 
     @Test("E5: seen in the log while still waiting")

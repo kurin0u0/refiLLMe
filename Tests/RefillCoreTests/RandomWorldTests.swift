@@ -52,6 +52,8 @@ private struct World {
     var entered: [StopID: Int] = [:]
     var ran: [StopID: Int] = [:]
     var askedByUser: Set<StopID> = []
+    /// When each stop was last looked up for new turns.
+    var checkedAt: [StopID: Date] = [:]
     var quotaIsBackAt = Bench.start
     var names = 0
     var isCalm = false
@@ -216,7 +218,8 @@ private struct World {
     mutating func startTurn(_ key: String, _ turn: NewTurn) {
         conversations[key]?.stop = nil
         conversations[key]?.lastTurn = turn
-        later(.turnStarted(.codex, conversation: key, turn), within: 5)
+        // The log can lag behind.
+        later(.turnStarted(.codex, conversation: key, turn), within: chance(15) ? 600 : 5)
     }
 
     /// Loaded conversations run the oldest message in their queue.
@@ -232,25 +235,39 @@ private struct World {
     mutating func perform(_ effect: Effect) {
         let isBroken = !isCalm && chance(12)
         switch effect {
-        case .askQuota(let agent):
-            if isBroken { if chance(50) { later(.quota(agent, .unreadable("x")), within: 40) }; return }
-            later(.quota(agent, now >= quotaIsBackAt ? .available : .exhausted(.fiveHour, resetsAt: quotaIsBackAt)), within: 2)
-        case .askMovedOn(let id, let key, _):
-            if isBroken { if chance(50) { later(.movedOn(id, .unreadable("x")), within: 40) }; return }
-            let turn = conversations[key]?.lastTurn
-            later(.movedOn(id, turn.map { $0.id != id.turn } == true ? .yes(turn!) : .no), within: 0.5)
-        case .send(let id, let key):
-            checkAllowed(id)
-            deliver(id, key)
-        case .look(let id, let key):
-            if isBroken { later(.looked(id, .unreadable("x")), within: 5); return }
-            let item = conversations[key]?.queue.first?.item
-            later(.looked(id, item.map { .found(item: $0) } ?? .missing), within: 1)
-        case .withdraw(let id, let key, let item):
-            if isBroken { later(.withdrawn(id, .failed("x")), within: 5); return }
-            let index = conversations[key]?.queue.firstIndex { item == nil || $0.item == item }
-            if let index, let taken = conversations[key]?.queue.remove(at: index) { entered[taken.stop, default: 0] -= 1 }
-            later(.withdrawn(id, index == nil ? .gone : .withdrawn), within: 1)
+        case .ask(let question):
+            let (id, key, number) = (question.stop, question.conversation, question.number)
+            switch question.kind {
+            case .quota:
+                if isBroken { if chance(50) { later(.answer(number, .quota(.unreadable("x"))), within: 40) }; return }
+                let answer = now >= quotaIsBackAt ? QuotaAnswer.available : .exhausted(.fiveHour, resetsAt: quotaIsBackAt)
+                later(.answer(number, .quota(answer)), within: 2)
+            case .movedOn:
+                checkedAt[id] = now
+                if isBroken { if chance(50) { later(.answer(number, .movedOn(.unreadable("x"))), within: 40) }; return }
+                let turn = conversations[key]?.lastTurn
+                let answer = turn.map { $0.id != id.turn } == true ? MovedOnAnswer.yes(turn!) : .no
+                let isSlow = chance(20)
+                later(.answer(number, .movedOn(answer)), within: isSlow ? 170 : 0.5)
+                if isSlow, !isCalm, chance(40) {
+                    // The user pauses, goes on by hand and resumes before the answer is there. It is out of date by then.
+                    later(.setPaused(true), within: 0)
+                    startTurn(key, NewTurn(id: name("u"), startedAt: now, starter: .user))
+                    later(.setPaused(false), within: 20)
+                }
+            case .send:
+                checkAllowed(id, key)
+                deliver(id, key, number)
+            case .look:
+                if isBroken { later(.answer(number, .looked(.unreadable("x"))), within: 5); return }
+                let item = conversations[key]?.queue.first?.item
+                later(.answer(number, .looked(item.map { .found(item: $0) } ?? .missing)), within: 1)
+            case .withdraw(let item):
+                if isBroken { later(.answer(number, .withdrawn(.failed("x"))), within: 5); return }
+                let index = conversations[key]?.queue.firstIndex { item == nil || $0.item == item }
+                if let index, let taken = conversations[key]?.queue.remove(at: index) { entered[taken.stop, default: 0] -= 1 }
+                later(.answer(number, .withdrawn(index == nil ? .gone : .withdrawn)), within: 1)
+            }
         case .wake(_, let key, _):
             if isCalm || chance(60) { conversations[key]?.isLoaded = true }
         case .notify:
@@ -258,28 +275,34 @@ private struct World {
         }
     }
 
-    mutating func deliver(_ id: StopID, _ key: String) {
+    mutating func deliver(_ id: StopID, _ key: String, _ number: Int) {
         let item = name("m")
+        func answer(_ result: SendResult, within seconds: Double) {
+            later(.answer(number, .sent(result)), within: seconds)
+        }
         func enter(_ world: inout World) {
             world.conversations[key]?.queue.append((item, id))
             world.entered[id, default: 0] += 1
         }
         switch isCalm ? 99 : Int.random(in: 0..<100, using: &random) {
-        case 0..<8: later(.sent(id, .notStarted("x")), within: 1)
-        case 8..<14: later(.sent(id, .failed("x")), within: 1)
-        case 14..<22: enter(&self); later(.sent(id, .failed("x")), within: 1)
-        case 22..<27: later(.sent(id, .unclear("x")), within: 120)
-        case 27..<33: enter(&self); later(.sent(id, .unclear("x")), within: 120)
+        case 0..<8: answer(.notStarted("x"), within: 1)
+        case 8..<14: answer(.failed("x"), within: 1)
+        case 14..<22: enter(&self); answer(.failed("x"), within: 1)
+        case 22..<27: answer(.unclear("x"), within: 120)
+        case 27..<33: enter(&self); answer(.unclear("x"), within: 120)
         case 33..<36: enter(&self)
         case 36..<38: break
-        default: enter(&self); later(.sent(id, .queued(item: chance(80) ? item : nil)), within: 2)
+        default: enter(&self); answer(.queued(item: chance(80) ? item : nil), within: 2)
         }
     }
 
     // MARK: What must always hold
 
-    mutating func checkAllowed(_ id: StopID) {
+    mutating func checkAllowed(_ id: StopID, _ key: String) {
         guard let record = engine.record(id) else { return problems.append("\(id.turn) sent without a record") }
+        if let turn = conversations[key]?.lastTurn, turn.id != id.turn, turn.startedAt < checkedAt[id] ?? .distantPast {
+            problems.append("\(id.turn) sent although the conversation had moved on")
+        }
         if engine.hold(for: .codex) != nil { problems.append("\(id.turn) sent while held back") }
         if record.phase != .sending { problems.append("\(id.turn) sent before it was written down") }
         guard !askedByUser.contains(id) else { return }

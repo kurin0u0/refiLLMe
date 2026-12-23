@@ -5,11 +5,8 @@ public enum Event: Equatable, Sendable {
     // From an agent.
     case stopped(QuotaStop)
     case turnStarted(Agent, conversation: String, NewTurn)
-    case quota(Agent, QuotaAnswer)
-    case movedOn(StopID, MovedOnAnswer)
-    case sent(StopID, SendResult)
-    case looked(StopID, QueueAnswer)
-    case withdrawn(StopID, WithdrawResult)
+    /// To the question with this number.
+    case answer(Int, Answer)
 
     // From the user.
     case skip(StopID)
@@ -28,14 +25,38 @@ public enum Event: Equatable, Sendable {
 
 /// Something to do. Only after the state is on disk.
 public enum Effect: Equatable, Sendable {
-    case askQuota(Agent)
-    case askMovedOn(StopID, conversation: String, since: Date)
-    case send(StopID, conversation: String)
-    case look(StopID, conversation: String)
-    case withdraw(StopID, conversation: String, item: String?)
+    case ask(Question)
     /// `quietly` keeps the agent's window in the background.
     case wake(StopID, conversation: String, quietly: Bool)
     case notify(Notice)
+}
+
+/// Something an agent has to answer.
+public struct Question: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case quota
+        /// Whether the conversation has a new turn.
+        case movedOn(since: Date)
+        case send
+        /// Whether a message of ours is in the queue.
+        case look
+        case withdraw(item: String?)
+    }
+
+    /// Goes back with the answer. After a pause the same question is asked again,
+    /// and the answer to the first one must not count for the second.
+    public var number: Int
+    public var stop: StopID
+    public var conversation: String
+    public var kind: Kind
+}
+
+public enum Answer: Equatable, Sendable {
+    case quota(QuotaAnswer)
+    case movedOn(MovedOnAnswer)
+    case sent(SendResult)
+    case looked(QueueAnswer)
+    case withdrawn(WithdrawResult)
 }
 
 /// Something the user should hear about.
@@ -93,6 +114,9 @@ public struct Engine: Sendable {
     public private(set) var surroundings: Surroundings
     /// Records whose "continue now" is still waiting for an answer.
     private var impatient: Set<StopID> = []
+    /// The one question about each record whose answer still counts.
+    private var open: [StopID: Int] = [:]
+    private var lastNumber = 0
     private var isQuitting = false
 
     public init(state: State = State(), settings: Settings = Settings(), surroundings: Surroundings = Surroundings()) {
@@ -108,16 +132,8 @@ public struct Engine: Sendable {
             stopped(stop, now, &effects)
         case .turnStarted(let agent, let conversation, let turn):
             turnStarted(agent, conversation, turn, now, &effects)
-        case .quota(let agent, let answer):
-            quota(agent, answer, now, &effects)
-        case .movedOn(let id, let answer):
-            movedOn(id, answer, now, &effects)
-        case .sent(let id, let result):
-            sent(id, result, now, &effects)
-        case .looked(let id, let answer):
-            looked(id, answer, now, &effects)
-        case .withdrawn(let id, let result):
-            withdrawn(id, result, now, &effects)
+        case .answer(let number, let answer):
+            answered(number, answer, now, &effects)
         case .skip(let id):
             skip(id, now, &effects)
         case .continueAfterReset(let id):
@@ -295,22 +311,31 @@ public struct Engine: Sendable {
         notify(.continued, record.stop, &effects)
     }
 
-    private mutating func quota(_ agent: Agent, _ answer: QuotaAnswer, _ now: Date, _ effects: inout [Effect]) {
-        guard let index = state.records.firstIndex(where: { $0.id.agent == agent && $0.phase == .askingQuota }) else { return }
-        let id = state.records[index].id
+    private mutating func answered(_ number: Int, _ answer: Answer, _ now: Date, _ effects: inout [Effect]) {
+        guard let id = open.first(where: { $0.value == number })?.key, let index = index(of: id) else { return }
+        switch (state.records[index].phase, answer) {
+        case (.askingQuota, .quota(let answer)): quota(index, answer, now, &effects)
+        case (.checking, .movedOn(let answer)): movedOn(index, answer, now, &effects)
+        case (.sending, .sent(let result)): sent(index, result, now, &effects)
+        case (.looking, .looked(let answer)): looked(index, answer, now, &effects)
+        case (.withdrawing, .withdrawn(let result)): withdrawn(index, result, now, &effects)
+        default: break
+        }
+    }
+
+    private mutating func quota(_ index: Int, _ answer: QuotaAnswer, _ now: Date, _ effects: inout [Effect]) {
         switch answer {
         case .available:
-            state.records[index].troubleSince = nil
+            // Any trouble is only over once the other question has an answer as well.
             enter(.checking, index, now, due: now + Timing.answerLimit)
-            let stop = state.records[index].stop
-            effects.append(.askMovedOn(id, conversation: stop.conversation, since: stop.stoppedAt))
+            ask(.movedOn(since: state.records[index].stop.stoppedAt), index, &effects)
         case .exhausted(let window, let resetsAt):
             state.records[index].troubleSince = nil
             let becameWeekly = window == .weekly && state.records[index].stop.window != .weekly
             state.records[index].stop.window = window
             state.records[index].stop.resetsAt = resetsAt
             state.records[index].stop.resetIsEstimate = false
-            if impatient.remove(id) != nil {
+            if impatient.remove(state.records[index].id) != nil {
                 effects.append(.notify(Notice(.stillExhausted, state.records[index].stop)))
             }
             // Approval was for a wait of hours, not of days.
@@ -325,8 +350,7 @@ public struct Engine: Sendable {
         }
     }
 
-    private mutating func movedOn(_ id: StopID, _ answer: MovedOnAnswer, _ now: Date, _ effects: inout [Effect]) {
-        guard let index = index(of: id), state.records[index].phase == .checking else { return }
+    private mutating func movedOn(_ index: Int, _ answer: MovedOnAnswer, _ now: Date, _ effects: inout [Effect]) {
         switch answer {
         case .yes(let turn):
             supersede(index, by: turn, now, &effects)
@@ -334,8 +358,8 @@ public struct Engine: Sendable {
             couldNotAsk(index, .conversationUnreadable, now, &effects)
         case .no:
             state.records[index].troubleSince = nil
-            impatient.remove(id)
-            guard hold(for: id.agent) == nil else {
+            impatient.remove(state.records[index].id)
+            guard hold(for: state.records[index].id.agent) == nil else {
                 enter(.waiting, index, now, due: now)
                 return
             }
@@ -347,12 +371,11 @@ public struct Engine: Sendable {
                 return
             }
             enter(.sending, index, now, due: now + Timing.answerLimit)
-            effects.append(.send(id, conversation: state.records[index].stop.conversation))
+            ask(.send, index, &effects)
         }
     }
 
-    private mutating func sent(_ id: StopID, _ result: SendResult, _ now: Date, _ effects: inout [Effect]) {
-        guard let index = index(of: id), state.records[index].phase == .sending else { return }
+    private mutating func sent(_ index: Int, _ result: SendResult, _ now: Date, _ effects: inout [Effect]) {
         switch result {
         case .queued(let item):
             isQueued(index, item, now, &effects)
@@ -367,8 +390,7 @@ public struct Engine: Sendable {
         }
     }
 
-    private mutating func looked(_ id: StopID, _ answer: QueueAnswer, _ now: Date, _ effects: inout [Effect]) {
-        guard let index = index(of: id), state.records[index].phase == .looking else { return }
+    private mutating func looked(_ index: Int, _ answer: QueueAnswer, _ now: Date, _ effects: inout [Effect]) {
         switch answer {
         case .found(let item):
             isQueued(index, item, now, &effects)
@@ -380,8 +402,7 @@ public struct Engine: Sendable {
         }
     }
 
-    private mutating func withdrawn(_ id: StopID, _ result: WithdrawResult, _ now: Date, _ effects: inout [Effect]) {
-        guard let index = index(of: id), state.records[index].phase == .withdrawing else { return }
+    private mutating func withdrawn(_ index: Int, _ result: WithdrawResult, _ now: Date, _ effects: inout [Effect]) {
         switch result {
         case .withdrawn:
             state.records[index].queueItem = nil
@@ -476,9 +497,7 @@ public struct Engine: Sendable {
             case .looking:
                 enter(.verifying, index, now, due: now)
             case .withdrawing:
-                let record = state.records[index]
-                enter(.withdrawing, index, now, due: now + Timing.answerLimit)
-                effects.append(.withdraw(record.id, conversation: record.stop.conversation, item: record.queueItem))
+                takeBack(index, now, &effects)
             case .waiting, .verifying, .queued, .remindOnly, .attention, .done:
                 break
             }
@@ -496,14 +515,14 @@ public struct Engine: Sendable {
             case .checking:
                 couldNotAsk(index, .conversationUnreadable, now, &effects)
             case .sending:
-                sent(record.id, .unclear("no answer"), now, &effects)
+                sent(index, .unclear("no answer"), now, &effects)
             case .verifying:
                 enter(.looking, index, now, due: now + Timing.answerLimit)
-                effects.append(.look(record.id, conversation: record.stop.conversation))
+                ask(.look, index, &effects)
             case .looking:
-                looked(record.id, .unreadable("no answer"), now, &effects)
+                looked(index, .unreadable("no answer"), now, &effects)
             case .withdrawing:
-                withdrawn(record.id, .failed("no answer"), now, &effects)
+                withdrawn(index, .failed("no answer"), now, &effects)
             case .queued:
                 nudge(index, now, &effects)
             case .remindOnly:
@@ -530,7 +549,7 @@ public struct Engine: Sendable {
               })
         else { return }
         enter(.askingQuota, index, now, due: now + Timing.answerLimit)
-        effects.append(.askQuota(agent))
+        ask(.quota, index, &effects)
     }
 
     /// Queued, but no turn yet: open the conversation, first quietly, then the ordinary way.
@@ -551,6 +570,14 @@ public struct Engine: Sendable {
         state.records[index].phase = phase
         state.records[index].since = now
         state.records[index].due = due
+        open[state.records[index].id] = nil
+    }
+
+    private mutating func ask(_ kind: Question.Kind, _ index: Int, _ effects: inout [Effect]) {
+        let stop = state.records[index].stop
+        lastNumber += 1
+        open[stop.id] = lastNumber
+        effects.append(.ask(Question(number: lastNumber, stop: stop.id, conversation: stop.conversation, kind: kind)))
     }
 
     private mutating func finish(_ index: Int, _ outcome: Outcome, _ now: Date) {
@@ -619,9 +646,8 @@ public struct Engine: Sendable {
     }
 
     private mutating func takeBack(_ index: Int, _ now: Date, _ effects: inout [Effect]) {
-        let record = state.records[index]
         enter(.withdrawing, index, now, due: now + Timing.answerLimit)
-        effects.append(.withdraw(record.id, conversation: record.stop.conversation, item: record.queueItem))
+        ask(.withdraw(item: state.records[index].queueItem), index, &effects)
     }
 
     /// Nothing is on its way any more: do what the user wanted.
