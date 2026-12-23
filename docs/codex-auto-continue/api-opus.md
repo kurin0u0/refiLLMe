@@ -1,0 +1,55 @@
+# Codex 自动继续：接口说明（Opus）
+
+App 没有对外的接口，`docs/03-specs/api/` 这次不建。这里写三样：两层之间的接口、用到的 Codex 接口、本机文件。
+
+## 1. `AgentConnector`
+
+`RefillCore` 只认这个协议。Codex 和以后的 Antigravity 各写一份。
+
+| 方法 | 给什么 | 得到什么 |
+| --- | --- | --- |
+| `events` | | 一串事件：对话停在额度上；对话有了新回合；回合结束 |
+| `quota` | | 可以用了；还没有，哪个窗口、几点重置；查不到和原因 |
+| `movedOn` | 对话、停下的回合 | 没有新回合；有，是哪个；查不到 |
+| `send` | 对话、消息 | 已排队和排队编号；没能启动；报错；分不清 |
+| `findQueued` | 对话、消息 | 在队列里和编号；不在；查不到 |
+| `withdraw` | 对话、排队编号 | 撤回了；已经不在队列里；撤不了 |
+| `wake` | 对话、后台还是普通 | 系统接没接受 |
+| `selfCheck` | | 可用；未安装；版本太旧；不兼容和原因 |
+
+## 2. 用到的 Codex 接口
+
+命令路径从已安装的桌面版里找，版本要 0.149 以上。
+
+| 接口 | 只读这些字段 |
+| --- | --- |
+| `codex --version` | 版本号 |
+| `codex queue --thread <ID> --message <文字>` | 退出码；成功时输出里的排队编号 `Queued message <编号> for thread <ID>.` |
+| `account/rateLimits/read` | `ordinaryUsageAllowed`；`rateLimitsByLimitId.codex` 或 `rateLimits` 里每个窗口的 `usedPercent`、`windowDurationMins`、`resetsAt` |
+| `thread/turns/list`，`itemsView: notLoaded`，倒序 | 每个回合的 `id`、`status`、`startedAt`、`error.codexErrorInfo` |
+| `thread/queue/list`、`thread/queue/delete`（实验性） | 每条的 `id` 和文字；`deleted` |
+| `codex://threads/wake/<ID>`、`codex://threads/<ID>` | |
+
+`account/` 和 `thread/` 开头的都走 `codex app-server` 的标准输入输出，每次问完就关掉。`ordinaryUsageAllowed` 是空的时候，才看各窗口有没有用满、过没过重置时间。
+
+日志里用到的字段：`session_meta` 的 `id`、`timestamp`、`cwd`、`originator`、`source`、`thread_source`；`task_started`、`task_complete`、`turn_aborted` 的 `turn_id`、`root_turn_id`、`started_at`、`completed_at`、`error.codex_error_info`、`turn_attribution.turn_trigger`；`token_count` 的 `rate_limits`；`turn_context` 的 `sandbox_policy`、`approval_policy`、`permission_profile`。
+
+## 3. 本机文件
+
+都是 JSON，写临时文件再替换，开头有 `version`。版本比 App 新时不动它，提示用户更新 App。
+
+| 文件 | 内容 |
+| --- | --- |
+| `state.json` | `paused`；`records`：对话 ID、对话名、回合编号、停下时间、哪种额度、重置时间、权限、阶段、排队编号、试过几次、结果；`chains`：每个对话连续自动继续的次数 |
+| `settings.json` | 完全访问怎么处理、周额度要不要续、连续上限、多久算太晚、三种通知的开关、首次打开的时间 |
+| `refillme.log` | 时间、对话 ID、发生了什么。没有对话名，没有内容。满 1 MB 换一份，留两份 |
+
+## 4. `refillctl`
+
+开发用，不放进 App。
+
+| 命令 | 做什么 |
+| --- | --- |
+| `refillctl scan` | 只读：列出日志里停在额度上的对话，只有编号、时间和窗口 |
+| `refillctl quota` | 只读：现在的额度 |
+| `refillctl run --state <文件夹>` | 不带界面跑整条链路，端到端测试用 |

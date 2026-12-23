@@ -29,6 +29,13 @@
 
 - [Codex 自动继续：技术方案（Opus）](02-design/backend/codex-auto-continue-proposal-opus.md)：结构、一次中断从头到尾、怎么保证不重复发、分几张单
 
+## Codex 自动继续（节点 `codex-auto-continue`）
+
+- [Spec](codex-auto-continue/spec-opus.md)：范围、比 PRD 更严的两处、目录和负责人
+- [验收表](codex-auto-continue/ac-opus.md)、[测试清单](codex-auto-continue/tdd-opus.md)
+- [概要设计](codex-auto-continue/hld-opus.md)、[详细设计](codex-auto-continue/lld-opus.md)、[接口说明](codex-auto-continue/api-opus.md)
+- 技术决策：[0001 Swift Package，一个进程](adr/0001-swift-package-single-process-opus.md)、[0002 用 `root_turn_id` 认一次中断](adr/0002-root-turn-identity-opus.md)、[0003 宁可少发一条，不多发一条](adr/0003-at-most-once-send-opus.md)
+
 ## 新文档放哪里
 
 节点文档按[规则 4](00-workflow/agent-workflow.md#规则-4开发节点按需求算) 放在 `docs/<node>/`，技术决策统一放在 `docs/adr/`。各阶段产出放哪里见[协作流程第 10 节](00-workflow/collaboration-process-opus.md#10-产出放哪里)，其他材料按下列步骤归档。

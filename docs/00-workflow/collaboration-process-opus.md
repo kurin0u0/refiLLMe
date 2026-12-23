@@ -106,15 +106,15 @@ flowchart TD
 
 Claude 拆完单，按目录派给负责人：Claude 领前端的单，Gemini 领数据、评测的单，ChatGPT 领后端、算法的单，Grok 领运维的单（配置写成代码，一单一分支）。
 
-| 模块（要做什么见 [PRD](../01-requirements/prd-opus.md)） | 负责人 |
-| --- | --- |
-| 菜单栏图标和面板、设置页、首次设置向导、通知和中英文文案、两份 README、`tools/docs/`、`docs/02-design/frontend/`、`docs/03-specs/frontend/` | Claude |
-| 脱敏的日志和报错样本、模拟额度中断的脚本、识别准不准的评测集和报告、`docs/03-specs/data/` | Gemini |
-| 中断识别、重置时间和额度确认、等待队列和去重、Codex 接入、Antigravity 插件、权限判断、本机记录 | ChatGPT |
-| `.github/workflows/`、编译打包、签名公证、发布和更新脚本 | Grok |
-| `docs/00-workflow/`、`docs/01-requirements/`、根目录的说明文件 | Claude 起草，Owner 定。每张单按规则 4 追加 `CHANGELOG.md`、更新 README 不受此限 |
+| 目录 | 放什么 | 负责人 |
+| --- | --- | --- |
+| `Sources/refiLLMe/`、`Resources/`、两份 README、`tools/docs/`、`docs/02-design/frontend/`、`docs/03-specs/frontend/` | 菜单栏图标和面板、设置页、首次设置向导、通知和中英文文案 | Claude |
+| `tools/codex-lab/`、`docs/03-specs/data/` | 编的日志和报错样本、假的额度后端、端到端测试 | Gemini |
+| `Sources/RefillCore/`、`Sources/CodexAgent/`、`Sources/refillctl/`、`Tests/`，以后的 Antigravity 插件 | 中断识别、重置时间和额度确认、等待列表和去重、权限判断、本机记录 | ChatGPT |
+| `.github/workflows/`、`tools/app/`、`Package.swift` | 编译打包、签名公证、发布和更新脚本 | Grok |
+| `docs/00-workflow/`、`docs/01-requirements/`、根目录的说明文件 | 流程、需求、说明。每张单按规则 4 追加 `CHANGELOG.md`、更新 README 不受此限 | Claude 起草，Owner 定 |
 
-- 仓库里还没有代码目录。第一张契约单定下技术栈以后，把上表的模块换成具体目录。
+- 每个需求自己的分工写在它的 Spec 里，和上表不一样时以 Spec 为准。
 - 一单一个短分支，一两天内合；没做完的功能先藏在开关后面。功能开关在生产环境默认关，全量发布后删掉开关和旧代码。
 - 跨目录的单，由主要改动所在目录的负责人领。
 - 负责人还没接入仓库，或者一天内没有领，Claude 可以先领，在派活单里留言。作者换了，审阅位按 6.3 第 3 步重新选。
