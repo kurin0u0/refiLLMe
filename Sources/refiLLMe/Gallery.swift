@@ -7,8 +7,8 @@ import SwiftUI
 /// Draws the interface with made-up conversations, so that it can be looked at without a Mac.
 @MainActor
 enum Gallery {
-    static func draw(to file: URL) async {
-        var pictures: [NSBitmapImageRep] = [icons()]
+    static func draw(to folder: URL) async {
+        var panels = [icons()]
         let pages: [(snapshot: Runner.Snapshot, language: String, appearance: NSAppearance.Name)] = [
             (busy(in: "zh-Hans"), "zh-Hans", .aqua), (busy(in: "en"), "en", .darkAqua),
             (Runner.Snapshot(settings: chosen), "zh-Hans", .aqua), (paused(in: "en"), "en", .aqua),
@@ -16,15 +16,21 @@ enum Gallery {
         for page in pages {
             let texts = Texts(language: page.language)
             let content = PanelContent(page.snapshot, health: healthy, now: Date(), texts: texts)
-            pictures.append(await picture(of: PanelBody(content: content, texts: texts) { _ in }, page.appearance))
+            panels.append(await picture(of: PanelBody(content: content, texts: texts) { _ in }, page.appearance))
         }
+        save(join(panels), to: folder.appending(path: "panels.png"))
+
         let first = AppModel(texts: Texts(language: "zh-Hans"), health: crowded)
-        pictures.append(await picture(of: SetupView(model: first) {}, .aqua))
+        var windows = [await picture(of: SetupView(model: first) {}, .aqua)]
         for (language, appearance) in [("zh-Hans", NSAppearance.Name.aqua), ("en", .darkAqua)] {
             let model = AppModel(texts: Texts(language: language), snapshot: Runner.Snapshot(settings: chosen), health: healthy)
-            pictures.append(await picture(of: SettingsView(model: model), appearance))
+            windows.append(await picture(of: SettingsView(model: model), appearance))
         }
-        try? join(pictures).representation(using: .png, properties: [:])?.write(to: file)
+        save(join(windows), to: folder.appending(path: "windows.png"))
+    }
+
+    private static func save(_ picture: NSBitmapImageRep, to file: URL) {
+        try? picture.representation(using: .png, properties: [:])?.write(to: file)
     }
 
     /// Shows a view in a window of its own for a moment, because some controls only draw themselves there.
