@@ -75,6 +75,19 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var isActive: Bool { phase != .done }
+
+    /// A message of ours may be in the agent's queue, or on its way there.
+    /// Not to be told from `queueItem`, which is only known when all went well.
+    public var mayHaveMessageOut: Bool {
+        switch phase {
+        case .sending, .verifying, .looking, .queued, .withdrawing:
+            return true
+        case .attention:
+            return reason == .unclear || reason == .queuedNotStarted || reason == .mayStillRun
+        case .waiting, .askingQuota, .checking, .remindOnly, .done:
+            return false
+        }
+    }
 }
 
 /// Everything that has to survive a restart. Saved in `state.json`.

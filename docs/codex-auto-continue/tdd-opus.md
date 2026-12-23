@@ -76,4 +76,4 @@
 | 单 | 测了什么 | 结果 |
 | --- | --- | --- |
 | 2 | 空 App 在 GitHub 的 Mac（macOS 15，Intel）上编译、打包、打开。请求通知，登记和取消开机自启 | 编译、打包、打开、登记和取消开机自启都成功，不需要苹果签名。请求通知没有报错，但 8 秒内没等到结果，截图里也没看到询问，要在 Owner 的 Mac 上确认。一个安装包同时支持 Apple 芯片和 Intel |
-| 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 72 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |
+| 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 76 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |

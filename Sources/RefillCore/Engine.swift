@@ -273,15 +273,7 @@ public struct Engine: Sendable {
     /// The conversation has a newer turn than the one that stopped.
     private mutating func supersede(_ index: Int, by turn: NewTurn, _ now: Date, _ effects: inout [Effect]) {
         let record = state.records[index]
-        let mayBeOurs: Bool
-        switch record.phase {
-        case .waiting, .askingQuota, .checking, .remindOnly, .done:
-            mayBeOurs = false
-        case .sending, .verifying, .looking, .queued, .withdrawing:
-            mayBeOurs = true
-        case .attention:
-            mayBeOurs = record.queueItem != nil || record.reason == .unclear
-        }
+        let mayBeOurs = record.mayHaveMessageOut
         guard mayBeOurs, turn.starter != .user else {
             if mayBeOurs {
                 // The user was faster. Take our message back, or it would run after theirs.
@@ -394,6 +386,14 @@ public struct Engine: Sendable {
         case .withdrawn:
             state.records[index].queueItem = nil
             settle(index, now)
+        case .gone where state.records[index].reason == .unclear:
+            // It was never seen in the queue, and it is not there now.
+            if state.records[index].cancellation == .hold {
+                state.records[index].cancellation = nil
+                enter(.attention, index, now, due: nil)
+            } else {
+                settle(index, now)
+            }
         case .gone:
             // Taken a moment ago. Its turn should show up any second; no more waking.
             state.records[index].wakes = 2
@@ -443,8 +443,8 @@ public struct Engine: Sendable {
     }
 
     private mutating func applyRulesAgain(_ now: Date, _ effects: inout [Effect]) {
-        state.records.removeAll { $0.isActive && $0.phase != .queued && !$0.phase.isBusy && $0.phase != .withdrawing
-            && settings.unmanaged.contains($0.id.agent) }
+        // Where a message may be out, the record stays, or the same stop could get another one later.
+        state.records.removeAll { $0.isActive && !$0.mayHaveMessageOut && settings.unmanaged.contains($0.id.agent) }
         for index in state.records.indices {
             if state.records[index].phase == .waiting || state.records[index].phase == .remindOnly {
                 reconsider(index, now)
@@ -456,7 +456,7 @@ public struct Engine: Sendable {
 
     private mutating func holdEverything(_ now: Date, _ effects: inout [Effect]) {
         impatient.removeAll()
-        for index in state.records.indices where state.records[index].phase.isBusy || state.records[index].phase == .queued {
+        for index in state.records.indices where state.records[index].phase.isBusy || state.records[index].mayHaveMessageOut {
             cancel(index, as: .hold, now, &effects)
         }
     }
@@ -608,11 +608,9 @@ public struct Engine: Sendable {
             state.records[index].cancellation = cancellation
             takeBack(index, now, &effects)
         case .attention:
+            let mayHaveMessageOut = state.records[index].mayHaveMessageOut
             state.records[index].cancellation = cancellation
-            switch state.records[index].reason {
-            case .queuedNotStarted, .mayStillRun, .unclear: takeBack(index, now, &effects)
-            default: settle(index, now)
-            }
+            if mayHaveMessageOut { takeBack(index, now, &effects) } else { settle(index, now) }
         case .done:
             break
         }
@@ -633,7 +631,10 @@ public struct Engine: Sendable {
             finish(index, .continuedByUser, now)
         case .hold, nil:
             state.records[index].cancellation = nil
-            if state.records[index].phase != .remindOnly { enter(.waiting, index, now, due: now) }
+            if state.records[index].phase != .remindOnly {
+                state.records[index].reason = nil
+                enter(.waiting, index, now, due: now)
+            }
         }
     }
 

@@ -366,6 +366,80 @@ private let t2 = StopID.turn("t2")
         #expect(other.outcome(t1) == .skipped)
     }
 
+    /// Queued, woken twice, and still no turn.
+    private func stuckInQueue(item: String?) -> Bench {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .queued(item: item)))
+        bench.wait(100)
+        #expect(bench.reason(t1) == .queuedNotStarted)
+        bench.log = []
+        return bench
+    }
+
+    @Test("E11: pause and quit also take back a message nobody has picked up", arguments: [Event.setPaused(true), .prepareToQuit])
+    func holdsStuckOnes(event: Event) {
+        var bench = stuckInQueue(item: "q1")
+        #expect(bench.on(event) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        #expect(!bench.engine.isSettled)
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.engine.isSettled)
+        #expect(bench.phase(t1) == .waiting)
+        #expect(bench.reason(t1) == nil)
+        bench.wait(3600)
+        #expect(bench.sends(t1) == 0)
+    }
+
+    @Test("E11: the user continues while ours is stuck in the queue under a name we do not know")
+    func userContinuesPastStuckOne() {
+        var bench = stuckInQueue(item: nil)
+        #expect(bench.on(.turn("mine", at: bench.now, by: .user)) == [.withdraw(t1, conversation: "c1", item: nil)])
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.outcome(t1) == .continuedByUser)
+    }
+
+    /// Cut short while sending, and nothing in the queue.
+    private func unclear() -> Bench {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .unclear("cut short")))
+        bench.wait(30)
+        bench.on(.looked(t1, .missing))
+        #expect(bench.reason(t1) == .unclear)
+        return bench
+    }
+
+    @Test("E8: leaving Codex to another tool and coming back does not forget an unclear send")
+    func unmanagedKeepsUnclear() {
+        var bench = unclear()
+        var settings = bench.engine.settings
+        settings.unmanaged = [.codex]
+        bench.on(.changeSettings(settings))
+        bench.on(.withdrawn(t1, .gone))
+        #expect(bench.outcome(t1) == .skipped)
+
+        settings.unmanaged = []
+        bench.on(.changeSettings(settings))
+        bench.on(.launched)
+        #expect(bench.on(.stopped(.sample())) == [])
+        bench.wait(7200)
+        #expect(bench.sends(t1) == 1)
+    }
+
+    @Test("E8: a pause does not make an unclear send any clearer")
+    func pauseKeepsUnclear() {
+        var bench = unclear()
+        bench.on(.setPaused(true))
+        bench.on(.withdrawn(t1, .gone))
+        #expect(bench.phase(t1) == .attention)
+        #expect(bench.reason(t1) == .unclear)
+        bench.on(.setPaused(false))
+        bench.wait(7200)
+        #expect(bench.sends(t1) == 1)
+    }
+
     @Test("A restart while taking back asks again")
     func restartWhileWithdrawing() {
         var bench = queued()
