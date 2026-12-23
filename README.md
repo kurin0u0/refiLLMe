@@ -11,7 +11,7 @@ Your coding agent is halfway through a job when the 5-hour limit runs out. In th
 refiLLMe is a free, open-source Mac menu bar app that does it for both.
 
 > [!IMPORTANT]
-> **There is nothing to download yet.** The plan is written, and testing comes next. To hear about the first build, choose **Watch → Custom → Releases** at the top of this page.
+> **There is nothing to download yet.** The plan is written and the key steps work on a real Mac, so the app comes next. To hear about the first build, choose **Watch → Custom → Releases** at the top of this page.
 
 <img src="docs/images/panel.en.webp" width="880" alt="Mock-up of the menu bar panel: two conversations waiting for the reset, one weekly limit with a Continue after reset button, and recent results">
 
@@ -28,7 +28,7 @@ refiLLMe is a free, open-source Mac menu bar app that does it for both.
 
 - **Get around limits.** It doesn't buy credits or stretch your quota. It waits, like you would.
 - **Touch your login.** It doesn't read tokens or passwords, and it has no server.
-- **Fake your keyboard.** It uses commands and plugin hooks that Codex and Antigravity provide, so it is designed to work with the screen locked.
+- **Take over your keyboard or mouse.** It uses commands and plugin hooks that Codex and Antigravity provide, so it works with the screen locked.
 
 ## How it works
 
@@ -38,13 +38,13 @@ refiLLMe is a free, open-source Mac menu bar app that does it for both.
 | Know the reset time | `resets_at` in the log | "Resets in 2h11m50s" in the error message |
 | Continue the same conversation | [`codex queue --thread`](https://learn.chatgpt.com/docs/developer-commands?surface=cli) | The plugin's [sidecar](https://antigravity.google/docs/sidecars/) calls `agentapi send-message` |
 
-**Tested so far:** an earlier Python version recognised 20 real limit stops in Codex logs and continued a conversation under a simulated quota. It hasn't been through a real reset yet. The Antigravity half follows the official docs and is untested on the desktop app.
+**Tested so far:** on December 23, both desktop apps continued a conversation in place on a real Mac, with the same model, without popping up a window, and with the screen locked too. An earlier Python version also recognised 20 real limit stops in Codex logs. Running out of quota for real and waiting for the reset is still untested.
 
 All 12 user stories and their acceptance criteria are in the [PRD](docs/01-requirements/prd-opus.md) (in Chinese).
 
 ## Roadmap
 
-- [ ] **Test the uncertain parts.** Does Antigravity tell plugins when a limit stops a conversation? Does the Codex app pick up queued messages?
+- [ ] **Test the uncertain parts.** Both apps can continue a conversation in place. Still open: does Antigravity tell plugins when a limit stops a conversation?
 - [ ] **Codex first.** The menu bar app, continuing Codex desktop conversations.
 - [ ] **Then Antigravity.** Same panel, same rules.
 - [ ] **First release.** A build you can download, with install notes in English and Chinese.

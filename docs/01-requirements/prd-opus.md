@@ -6,7 +6,7 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，给所有用 Codex 或 Ant
 
 Codex 部分沿用早先一个脚本的做法，Antigravity 部分走官方的插件机制。第一版支持两家的桌面版，有 10 个 User Story，另外 2 个放到正式发布前。
 
-最大的不确定点在 Antigravity：额度用完时，桌面版会不会把中断告诉插件，还没有实测过。所以第一步先做几个小验证，再决定 Antigravity 部分怎么写。
+12 月 23 日在 Mac 上实测，两家的桌面版都能在原来的对话里自动继续，窗口也不会弹出来。还有一个不确定点：真的用完额度时，Antigravity 会不会把中断告诉插件。这要等下一次自然用完才知道。
 
 ## 背景与问题
 
@@ -47,13 +47,13 @@ Codex 和 Antigravity 用完 5 小时额度后，正在跑的任务会停在半�
 | 发现中断 | 读本机会话日志，最后一个回合的错误是 `usage_limit_exceeded` | [`Stop` hook](https://antigravity.google/docs/hooks) 在对话停下时报告 `terminationReason: ERROR` 和报错文字 |
 | 知道几点重置 | 日志里的 `resets_at` | 报错文字里的「Resets in 2h11m50s」 |
 | 确认额度回来 | `codex app-server` 的 `account/rateLimits/read` | 发送后看会不会再报额度不足 |
-| 在原对话继续 | [`codex queue --thread`](https://learn.chatgpt.com/docs/developer-commands?surface=cli)，对话没加载时用 `codex://threads/` 链接打开 | [sidecar](https://antigravity.google/docs/sidecars/) 调用 `agentapi send-message <对话 ID>` |
+| 在原对话继续 | [`codex queue --thread`](https://learn.chatgpt.com/docs/developer-commands?surface=cli)，对话没加载时用 `codex://threads/wake/` 链接在后台唤起 | [sidecar](https://antigravity.google/docs/sidecars/) 调用 `agentapi send-message`，加 `--as-user` |
 | 确认开工 | 日志里出现新回合 | `PreInvocation` hook 报告同一个对话有新回合 |
-| 实测情况 | 早先的脚本测过：认得出真实日志里的 20 次中断，用模拟额度也能继续。真实额度下还没续过 | 有人在[命令行版 1.5.19](https://github.com/google-antigravity/antigravity-cli/pull/1985) 上跑通过 `Stop` hook；桌面版没测过 |
+| 实测情况 | 12 月 23 日通过：约 3 秒开工，不弹窗。早先的脚本还认得出真实日志里的 20 次中断。真的用完额度后还没续过 | 12 月 23 日通过：不到 1 秒接上，不弹窗。真的用完额度后还没续过，命令行版有人[跑通过](https://github.com/google-antigravity/antigravity-cli/pull/1985) |
 
 hook 是 Antigravity 在特定时刻调用的小程序，sidecar 是随 Antigravity 启动的后台小程序。App 把两者打包成一个插件装进 Antigravity。插件只上报中断和发送消息，计时和去重都放在 App 里，只有一份。
 
-Antigravity 条款[第 6 节](https://antigravity.google/terms)允许用 hook 和插件扩展，禁止在官方程序之外使用它的登录凭证。这个方案按允许的方式设计，但没有查到 Google 专门针对「自动继续」的说明。
+Antigravity [条款第 6 节](https://antigravity.google/terms)和[官方 FAQ](https://antigravity.google/docs/faq)都允许用 hook 和插件扩展，禁止在官方程序之外使用它的登录凭证。这个方案按允许的方式设计，但没有查到 Google 专门针对「自动继续」的说明。
 
 ## 第一版长什么样
 
@@ -98,6 +98,7 @@ US-1 到 US-10 是第一版必须做的，US-11 和 US-12 在正式发布前补�
 - [ ] 3.5 Codex 没打开时，App 在后台打开它再继续。
 - [ ] 3.6 看到新回合开始，才显示「已自动继续」。消息发出但没开工时，显示「已排队，等你打开对话」，并通知用户。
 - [ ] 3.7 用户自己点停止、网络出错或任务正常做完，都不会被当成额度中断。
+- [ ] 3.8 继续时 Codex 不会弹到最前面。后台唤起失败、只能用普通链接时除外。
 
 ### US-4 Antigravity 对话自动继续
 
@@ -109,7 +110,7 @@ US-1 到 US-10 是第一版必须做的，US-11 和 US-12 在正式发布前补�
 - [ ] 4.4 发送后 5 分钟内又报额度不足时，算一次新的中断，按新的重置时间重新等。连续 3 次都这样，就停下并通知用户。
 - [ ] 4.5 Gemini 一组，Claude 和 GPT 一组，[两组额度分开算](https://antigravity.google/docs/cli/commands/usage/)。一组用完时，只有用这组模型的对话进入等待。
 - [ ] 4.6 Antigravity 没打开时，App 在后台打开它再继续。
-- [ ] 4.7 US-3 里的 3.4、3.6 和 3.7 同样适用于 Antigravity。
+- [ ] 4.7 US-3 里的 3.4、3.6、3.7 和 3.8 同样适用于 Antigravity。
 
 ### US-5 周额度用完时只提醒
 
@@ -178,7 +179,7 @@ US-1 到 US-10 是第一版必须做的，US-11 和 US-12 在正式发布前补�
 
 作为对结果有要求的人，我想自己写继续时发的那句话，这样任务会按我的习惯接着做。
 
-- [ ] 11.1 两家各有一条默认消息：先检查进度，再接着做，不重做已完成的步骤。可以修改，也可以恢复默认。
+- [ ] 11.1 两家各有一条默认消息，开头标明是 refiLLMe 自动发的：先检查进度，再接着做，不重做已完成的步骤，有失败的子任务先恢复。可以修改，也可以恢复默认。
 - [ ] 11.2 可以给某个等待中的对话单独写一句，只用这一次。
 
 ### US-12 卸载干净
@@ -203,27 +204,32 @@ US-1 到 US-10 是第一版必须做的，US-11 和 US-12 在正式发布前补�
 | 语言 | 第一版就有中文和英文，界面和默认消息都跟随系统语言 |
 | 隔离 | Codex 和 Antigravity 两部分互相独立，一家改版不影响另一家 |
 
-## 要先验证的事
+## 实测结果
 
-V1 到 V3 决定两家能不能按上面的做法写，所以最先做。V2、V3 和 V4 随时能测，只用一点额度。V1 要等额度真的用完一次，可以先装好记录插件，边写 App 边等。
+动手写 App 之前要确认四件事，其中三件已经通过，V1 要等额度真的用完一次。12 月 23 日在一台 Mac 上测的（macOS 15.3，ChatGPT App 26.1218，Antigravity 2.43），只用了新建的测试对话。
 
-| 验证 | 怎么测 | 算通过 | 不通过时 |
+| 验证 | 结果 | 测出来的 | 还没测的 |
 | --- | --- | --- | --- |
-| V1 Antigravity 桌面版额度用完时会触发 `Stop` hook | 装一个只记录、不发送的插件，等下一次自然用完额度 | 记录里有对话 ID 和重置时间 | 改从本机对话记录里找报错 |
-| V2 插件能让原对话继续 | 往一个空闲对话发「只回复收到」 | 同一个对话里出现回复，模型和权限没变 | Antigravity 降级为只提醒 |
-| V3 Codex App 会接手排队的消息 | 运行早先脚本的 `test` 命令，对话打开、没打开和锁屏时各测一次 | 3 分钟内原对话回复「收到」 | 改为直接连接 Codex 的本机服务，[Codex Reset](https://codexresets.org/) 用的是这种做法 |
-| V4 能读到对话的权限设置 | 查看两家的本机记录 | 能分出「完全访问」和其他权限 | 一律按「完全访问」处理 |
+| V1 Antigravity 桌面版额度用完时会触发 `Stop` hook | 等待 | 正常停下时会触发。命令行版有人[用真实额度跑通过](https://github.com/google-antigravity/antigravity-cli/pull/1985) | 桌面版真的用完额度。不触发的话，改从本机对话记录里找报错 |
+| V2 插件能让原对话继续 | 通过 | 插件建的和亲手建的对话都能继续：不到 1 秒接上，2 到 4 秒在同一个对话里回复完，模型和权限没变，窗口没弹，锁屏时也一样。插件放进文件夹就生效，不用重启 | 真的用完额度 |
+| V3 Codex App 会接手排队的消息 | 通过 | 出错停下的对话 3 秒内开工，没加载的先在后台唤起。模型、推理强度和权限都没变，窗口没弹，锁屏时也一样 | 真的用完额度，App 没打开时 |
+| V4 能读到对话的权限设置 | 通过 | 两家都分得出「完全访问」。Codex 记在日志的 `turn_context` 里。Antigravity 要依次看对话、项目和全局设置，对话自己的设置在本机的 `permission_preset` 里 | 无 |
 
-还有两个已知的坑：
+测出来要写进设计的几点：
 
-- **排队消息可能卡住。** 有[开发者写的文章](https://dev.to/gabrielanhaia/queue-work-into-a-running-codex-session-from-another-shell-codex-queue-step-by-step-1j9)提到，被打断后又恢复的对话，以及正在执行 `/goal` 的对话，排队的消息可能要人点一下才会执行。V3 要单独测这两种情况。
-- **接口可能变。** OpenAI 写明 `codex app-server` [主要用于开发和调试，可能随时改动](https://learn.chatgpt.com/docs/developer-commands?surface=cli)，所以每次更新后都要按 10.3 重新检查。
+- **用户手动停掉的对话不会自动继续。** Codex 会暂停这种对话的排队消息，实测等了 190 秒也没开工，正好符合 3.7。正在执行 `/goal` 的对话也[可能卡住](https://dev.to/gabrielanhaia/queue-work-into-a-running-codex-session-from-another-shell-codex-queue-step-by-step-1j9)，还没测。
+- **额度恢复了再排队。** Codex App 一看到排队的消息就会发，所以 3.2 的确认要放在排队之前。
+- **普通链接会弹窗。** `codex://threads/<对话 ID>` 会把 Codex 弹到最前面，`codex://threads/wake/<对话 ID>` 不会。后一种不在[官方链接列表](https://learn.chatgpt.com/docs/reference/commands)里，失效时退回前一种。
+- **发给 Antigravity 时要加 `--as-user`。** 不加的话，消息会标成系统消息，模型可能不当成用户的要求。命令自带的帮助里写了这个选项，官网还没写。如果以后不能用，就让 `Stop` hook 等到重置再返回 `continue`，这是[官网写明的做法](https://antigravity.google/docs/hooks)。
+- **等周额度时要认压缩过的日志。** Codex 日志满 7 天没有新内容，就会压缩成 `.jsonl.zst`。
+- **接口可能变。** OpenAI 写明 `codex app-server` [主要用于开发和调试，可能随时改动](https://learn.chatgpt.com/docs/developer-commands?surface=cli)，Antigravity 的 `permission_preset` 也是内部格式。每次更新后都要按 10.3 重新检查，权限读不到时按「完全访问」处理。
+- **等重置时别让电脑睡着。** 锁屏测试只锁了 1 分多钟，而且特意防止了睡眠。真要等几个小时，靠的是 9.4。
 
 ## 开发顺序
 
 先验证风险最大的部分，再做马上能用的 Codex，最后接 Antigravity。
 
-1. **验证。** 做完 V2 到 V4，同时装上 V1 的记录插件。V2 不通过，Antigravity 就只做提醒。
+1. **验证。** V2 到 V4 已经通过。V1 要等额度自然用完一次，不耽误先做 Codex。
 2. **Codex 先能用。** 做菜单栏界面和 Codex 的自动继续。US-1 到 US-10 里和 Codex 有关的部分都在这一步完成。
 3. **接入 Antigravity。** 完成 US-4，补上其他几条里 Antigravity 的部分，再把两家一起连续用一周，核对每次中断的结果。
 4. **正式发布。** 完成 US-11 和 US-12，写好中英文安装说明，放出可以直接下载的版本。
@@ -253,4 +259,4 @@ Codex 和 Antigravity 各自都有免费的现成工具，但截至 12 月 23 �
 | [unsnooze](https://github.com/saaranshM/unsnooze) | Claude Code、Codex、Antigravity 等 | 命令行工具，MIT | 没有图形界面；Antigravity 只管终端里的版本 |
 | [agent-auto-resume](https://github.com/romenko/agent-auto-resume) | Claude Code、Codex、Antigravity | 命令行工具，MIT | 没有图形界面；桌面版要改动 App 内部的程序，Antigravity 标为实验性 |
 
-Auto-Resume for Antigravity 用的也是 `Stop` hook 加 sidecar，V1 和 V2 可以先参考它的做法。它还会读 Antigravity 的内部接口。refiLLMe 只用官方文档里写明的扩展方式，因为内部接口随时可能变。
+Auto-Resume for Antigravity 用的也是 `Stop` hook 加 sidecar，还会读 Antigravity 的内部接口。refiLLMe 尽量只用官方写明的扩展方式；没写进文档的几处都留了后备做法，因为它们随时可能变。

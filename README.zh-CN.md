@@ -11,7 +11,7 @@ Agent 干到一半，5 小时额度用完了。在 Claude Code 桌面版里勾�
 refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩都补上。
 
 > [!IMPORTANT]
-> **现在还没有能下载的版本。** 方案写好了，接下来是实测。想在第一版出来时收到通知，点页面上方的 **Watch → Custom → Releases**。
+> **现在还没有能下载的版本。** 方案写好了，关键的几步也在 Mac 上测通了，接下来写 App。想在第一版出来时收到通知，点页面上方的 **Watch → Custom → Releases**。
 
 <img src="docs/images/panel.zh-CN.webp" width="880" alt="菜单栏面板示意图：两个对话在等重置，一个周额度用完的对话带「重置后继续」按钮，下面是最近的结果">
 
@@ -28,7 +28,7 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩�
 
 - **不绕过额度。** 不买额度，也不想办法多用，只是替你等。
 - **不碰你的登录信息。** 不读 token 和密码，也没有自己的服务器。
-- **不假装你在打字。** 只用 Codex 和 Antigravity 提供的命令和插件机制，所以按设计，锁着屏也能续。
+- **不抢你的键盘鼠标。** 只用 Codex 和 Antigravity 提供的命令和插件机制，所以锁着屏也能续。
 
 ## 怎么做到的
 
@@ -38,13 +38,13 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩�
 | 知道几点重置 | 日志里的 `resets_at` | 报错里的「Resets in 2h11m50s」 |
 | 在原对话继续 | [`codex queue --thread`](https://learn.chatgpt.com/docs/developer-commands?surface=cli) | 插件的 [sidecar](https://antigravity.google/docs/sidecars/) 调用 `agentapi send-message` |
 
-**测到哪儿了：** 早先的 Python 版认得出 Codex 日志里 20 次真实的额度中断，用模拟额度也能让对话接着跑，但还没遇上过一次真的重置。Antigravity 这一半是照官方文档设计的，桌面版还没测过。
+**测到哪儿了：** 12 月 23 日在 Mac 上实测，两家的桌面版都能在原来的对话里自己接着干，模型不变，窗口不弹，锁着屏也行。早先的 Python 版还认得出 Codex 日志里 20 次真实的额度中断。还没测过的是真的用完额度，再等它重置。
 
 12 个 User Story 和验收标准都在 [PRD](docs/01-requirements/prd-opus.md) 里。
 
 ## 进度
 
-- [ ] **先测没把握的。** 额度用完时，Antigravity 会不会告诉插件？Codex App 会不会接手排队的消息？
+- [ ] **先测没把握的。** 两家都能在原来的对话里继续了。还差一件：真的用完额度时，Antigravity 会不会告诉插件？
 - [ ] **先做 Codex。** 菜单栏 App，让 Codex 桌面版的对话自动继续。
 - [ ] **再接 Antigravity。** 同一个面板，同一套规则。
 - [ ] **第一次发布。** 能直接下载，附中英文安装说明。
