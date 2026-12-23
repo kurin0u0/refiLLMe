@@ -115,7 +115,7 @@ flowchart LR
    - **Require a pull request before merging**。所有 PR 由同一个账号开，**不要**勾选 Required approvals，审阅以 PR 评论为准
    - **Require status checks to pass**：勾选 CI 的检查项 `repo-hygiene`，以后新增的检查项也加进来
 3. **提交不带私人邮箱**：GitHub 账号的 [Emails 设置](https://github.com/settings/emails)里打开 **Keep my email addresses private**，不然在 GitHub 上合并 PR 会把账号的邮箱写进公开的提交记录。
-4. **自动审阅**：在 [Codex 设置](https://chatgpt.com/settings/code-review)里选本仓库，打开 **Automatic review**。审什么写在 [AGENTS.md](AGENTS.md) 的 Code Review Rules 里。
+4. **自动审阅**（已打开）：开关在 [Codex 设置](https://chatgpt.com/settings/code-review)里。审什么写在 [AGENTS.md](AGENTS.md) 的 Code Review Rules 里。
 5. **高危操作审批**（等有了发布任务以后）：`Settings → Environments`，为发布任务建一个环境，**Required reviewers** 只填 Owner。在那之前，Grok 在 PR 或派活单里写明要做哪些高危操作，Owner 回复批准以后再执行。
 6. **标签**：`待补审` 用来标还差审阅方二的 PR，见[协作流程 6.5](docs/00-workflow/collaboration-process-opus.md#65-怎样叫到审阅方)。需求的优先级写在 Issue 标题里（`[需求][P1] …`），不靠标签。
 

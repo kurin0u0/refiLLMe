@@ -178,12 +178,12 @@ flowchart TD
 
 | 角色 | 怎样开审 | 现在 |
 | --- | --- | --- |
-| ChatGPT | Codex 连上本仓库、打开 Automatic review 以后，PR 一开就自动审；也可以在 PR 里评论 `@codex review`（[官方说明](https://learn.chatgpt.com/docs/third-party/github)） | 等 Owner 连一次 |
+| ChatGPT | Codex 已经连上本仓库。PR 打开、草稿标成 Ready，或者在 PR 里评论 `@codex review`，它就开审（[官方说明](https://learn.chatgpt.com/docs/third-party/github)） | 可以用 |
 | Claude | 在 Claude 的项目里跟着 PR 审 | 可以用 |
 | Gemini | 在 Antigravity 里开一个对话审。想自动开审，要加一个 GitHub Actions 任务和 Gemini API key（[官方教程](https://codelabs.developers.google.com/agy-cli-sdk-code-review)）。Google 自己的审阅 App 个人版 7 月 17 日[已经停了](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review) | 只能手动开 |
 | DeepSeek | 还没接入 | 不能用 |
 
-- **Codex 的结论**：它没找到问题时会给 PR 点 👍，算批准。它提了问题，作者改完再评论 `@codex review`。批准以后又推了新提交，要再审一次。不同意它的意见，就在那条评论下写明原因，按 6.3 第 7 步裁决。
+- **Codex 的结论**：审的时候它给 PR 点 👀，审完没有问题就换成 👍，算批准。它提了问题，作者改完再评论 `@codex review`。批准以后又推了新提交，要再审一次。不同意它的意见，就在那条评论下写明原因，按 6.3 第 7 步裁决。
 - **第二位可以晚一点**：高风险的单先要审阅方一批准。审阅方二暂时叫不到时，可以先合进 `main`，功能开关保持关闭，PR 加上 `待补审` 标签。放出下载之前，带这个标签的 PR 要全部补审完。
 - **一位都叫不到**：不合并，先做下一张单。
 
