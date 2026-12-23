@@ -79,7 +79,7 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         folder = try TemporaryFolder()
         store = try Store(folder: folder.url)
         var settings = Settings()
-        settings.firstLaunch = Date() - 3600
+        settings.setUpAt = Date() - 3600
         try store.save(settings)
     }
 

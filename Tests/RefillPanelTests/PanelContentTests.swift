@@ -49,12 +49,13 @@ import Testing
 
     @Test("When its time has come, it says what it is waiting for", arguments: [
         (nil, "Next in line", nil), (.paused, "Paused", .paused), (.offline, "Waiting for the network", .offline),
-        (.lidClosed, "Waiting for power or an open lid", .lid), (.blocked(.otherTool("x")), "On hold", nil),
-    ] as [(Hold?, String, PanelContent.Banner?)])
-    func held(hold: Hold?, status: String, banner: PanelContent.Banner?) throws {
+        (.lidClosed, "Waiting for power or an open lid", .lid), (.blocked(.otherTool("x")), "On hold", .blocked),
+        (.blocked(.missing), "On hold", .blocked), (.blocked(.tooOld), "On hold", .blocked), (.blocked(.incompatible), "On hold", .blocked),
+    ] as [(Hold?, String, PanelContent.Banner.Kind?)])
+    func held(hold: Hold?, status: String, banner: PanelContent.Banner.Kind?) throws {
         let content = try content([.sample("a", .waiting, resetsIn: -300)], hold: hold)
         #expect(content.waiting[0].status == status)
-        #expect(content.banner == banner)
+        #expect(content.banner?.kind == banner)
     }
 
     @Test("7.2: paused before the reset keeps the time in sight")
@@ -146,43 +147,67 @@ import Testing
 
     @Test("Not being able to save comes before everything else")
     func notSaved() throws {
-        #expect(try content([.sample("a", .waiting)], hold: .paused, isSaved: false).banner == .notSaved)
+        #expect(try content([.sample("a", .waiting)], hold: .paused, isSaved: false).banner?.kind == .notSaved)
+    }
+
+    @Test("Until it is set up, the icon asks for it")
+    func notSetUp() {
+        let content = PanelContent(snapshot([]) { $0.setUpAt = nil }, now: noon, texts: Language.english.texts)
+        #expect(content.icon == .attention)
+        #expect(content.banner?.kind == .notSetUp)
+        #expect(content.banner?.button == "Set Up")
+    }
+
+    @Test("2.2, 2.3: another tool is named even while nothing waits")
+    func rival() throws {
+        let content = try content([], hold: .blocked(.otherTool("Other")))
+        #expect(content.icon == .attention)
+        #expect(content.banner?.text == "Other also continues Codex. Nothing is sent until you choose one.")
+        #expect(content.banner?.button == "Choose")
+    }
+
+    @Test("1.2: an agent that is not installed is no news while nothing waits")
+    func missing() throws {
+        let content = try content([], hold: .blocked(.missing))
+        #expect(content.icon == .idle)
+        #expect(content.banner == nil)
+    }
+
+    @Test("The foot of the panel shows how the agents are doing, without those to come")
+    func agents() {
+        let health: [Agent: AgentHealth] = [.codex: AgentHealth(.ready(version: "0.180.0")), .antigravity: AgentHealth(.notSupportedYet)]
+        let agents = PanelContent(snapshot([]), health: health, now: noon, texts: Language.english.texts).agents
+        #expect(agents.map(\.name) == ["Codex"])
+        #expect(agents.map(\.status) == ["Ready"])
     }
 }
 
 @Suite struct NoticeTextTests {
-    private func text(_ kind: Notice.Kind, _ record: Record = .sample("a", .waiting), in language: Language = .english, change: (inout Settings) -> Void = { _ in }) throws -> NoticeText? {
-        var settings = Settings()
-        change(&settings)
-        return NoticeText(Notice(kind, record.stop), settings: settings, now: noon, texts: language.texts)
+    private func text(_ kind: Notice.Kind, _ record: Record = .sample("a", .waiting), in language: Language = .english) -> NoticeText {
+        NoticeText(Notice(kind, record.stop), settings: Settings(), now: noon, texts: language.texts)
     }
 
     @Test("6.4: the name of the conversation, and what happens next")
-    func bodies() throws {
-        let waiting = try #require(try text(.waiting))
+    func bodies() {
+        let waiting = text(.waiting)
         #expect(waiting.title == "Tidy the garden")
         #expect(waiting.subtitle == "Codex")
         #expect(waiting.body == "The 5-hour limit is used up. This continues by itself at 1:00 PM.")
-        #expect(waiting.buttons == [.skip])
-        #expect(try text(.waiting, in: .chinese)?.body == "5 小时额度用完了，13:00 自动继续。")
+        #expect(waiting.button == .skip)
+        #expect(text(.waiting, in: .chinese).body == "5 小时额度用完了，13:00 自动继续。")
 
         let weekly = Record.sample("a", .remindOnly, window: .weekly, resetsIn: 3.0 * 86400)
-        #expect(try text(.onlyReminding(.weekly), weekly, in: .chinese)?.body == "周额度用完了，周六 12:00 重置。不会自动继续。")
-        #expect(try text(.onlyReminding(.weekly), weekly)?.buttons == [.continueAfterReset])
-        #expect(try text(.onlyReminding(.fullAccess), in: .chinese)?.body == "5 小时额度用完了，13:00 重置。这个对话有完全访问权限，不会自动继续。")
-        #expect(try text(.needsAttention(.queuedNotStarted), in: .chinese)?.body == "要你看一下：已排队，等你打开对话。")
-        #expect(try text(.stillExhausted, in: .chinese)?.body == "额度还没回来，还要等 1 小时。")
+        #expect(text(.onlyReminding(.weekly), weekly, in: .chinese).body == "周额度用完了，周六 12:00 重置。不会自动继续。")
+        #expect(text(.onlyReminding(.weekly), weekly).button == .continueAfterReset)
+        #expect(text(.onlyReminding(.fullAccess), in: .chinese).body == "5 小时额度用完了，13:00 重置。这个对话有完全访问权限，不会自动继续。")
+        #expect(text(.needsAttention(.queuedNotStarted), in: .chinese).body == "要你看一下：已排队，等你打开对话。")
+        #expect(text(.stillExhausted, in: .chinese).body == "额度还没回来，还要等 1 小时。")
     }
 
-    @Test("6.4: each kind can be switched off by itself")
-    func switches() throws {
-        #expect(try text(.waiting) { $0.notifiesWaiting = false } == nil)
-        #expect(try text(.onlyReminding(.weekly)) { $0.notifiesWaiting = false } == nil)
-        #expect(try text(.continued) { $0.notifiesWaiting = false } != nil)
-        #expect(try text(.continued) { $0.notifiesContinued = false } == nil)
-        #expect(try text(.needsAttention(.unclear)) { $0.notifiesAttention = false } == nil)
-        #expect(try text(.tooLate) { $0.notifiesAttention = false } == nil)
-        let silent = try text(.stillExhausted) { $0.notifiesWaiting = false; $0.notifiesContinued = false; $0.notifiesAttention = false }
-        #expect(silent != nil)
+    @Test("2.2: another tool is named, and so is the agent it looks after")
+    func rival() {
+        let text = NoticeText(.otherTool("Other"), .codex, texts: Language.english.texts)
+        #expect(text.title == "Codex")
+        #expect(text.body == "Other also continues Codex. Nothing is sent until you choose one.")
     }
 }

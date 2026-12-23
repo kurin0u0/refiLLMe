@@ -83,6 +83,13 @@ public struct Texts: Sendable {
         case bannerNotSaved = "banner.notSaved"
         case bannerOffline = "banner.offline"
         case bannerLid = "banner.lid"
+        case bannerNotSetUp = "banner.notSetUp"
+        case bannerRival = "banner.rival"
+        case bannerMissing = "banner.missing"
+        case bannerTooOld = "banner.tooOld"
+        case bannerIncompatible = "banner.incompatible"
+        case bannerChoose = "button.choose"
+        case bannerSetUp = "button.setUp"
 
         // The icon, for VoiceOver
         case iconIdle = "icon.idle"
@@ -98,6 +105,73 @@ public struct Texts: Sendable {
         case noticeAttention = "notice.attention"
         case noticeTooLate = "notice.tooLate"
         case noticeStillExhausted = "notice.stillExhausted"
+
+        // An agent on this Mac
+        case agentReady = "agent.ready"
+        case agentVersion = "agent.version"
+        case agentMissing = "agent.missing"
+        case agentMissingDetail = "agent.missingDetail"
+        case agentTooOld = "agent.tooOld"
+        case agentTooOldDetail = "agent.tooOldDetail"
+        case agentIncompatible = "agent.incompatible"
+        case agentIncompatibleDetail = "agent.incompatibleDetail"
+        case agentNotSupportedYet = "agent.notSupportedYet"
+        case agentLeftToOther = "agent.leftToOther"
+        case agentHasRival = "agent.hasRival"
+        case takeOver = "button.takeOver"
+
+        // Another tool that also continues conversations
+        case rivalTitle = "rival.title"
+        case rivalWhy = "rival.why"
+        case rivalByCommand = "rival.byCommand"
+        case rivalByMenu = "rival.byMenu"
+        case rivalCheckAgain = "button.checkAgain"
+        case rivalStillThere = "rival.stillThere"
+        case rivalIsOff = "button.isOff"
+        case rivalLeave = "button.leave"
+        case rivalHarmless = "rival.harmless"
+        case undo = "button.undo"
+        case copy = "button.copy"
+
+        // First setup
+        case setupTitle = "setup.title"
+        case setupText = "setup.text"
+        case setupStart = "button.start"
+        case onThisMac = "setup.onThisMac"
+
+        // Settings
+        case settingsTitle = "settings.title"
+        case settings = "button.settings"
+        case fullAccessQuestion = "settings.fullAccess"
+        case fullAccessWhy = "settings.fullAccessWhy"
+        case fullAccessContinue = "settings.fullAccessContinue"
+        case fullAccessRemind = "settings.fullAccessRemind"
+        case fullAccessUndecided = "settings.fullAccessUndecided"
+        case whenToContinue = "settings.whenToContinue"
+        case weeklyToo = "settings.weekly"
+        case weeklyTooDetail = "settings.weeklyDetail"
+        case maxInARow = "settings.maxInARow"
+        case maxInARowDetail = "settings.maxInARowDetail"
+        case timesInARow = "settings.times"
+        case maxHoursLate = "settings.maxHoursLate"
+        case maxHoursLateDetail = "settings.maxHoursLateDetail"
+        case hoursLate = "settings.hours"
+        case general = "settings.general"
+        case openAtLogin = "settings.openAtLogin"
+        case loginNeedsApproval = "settings.loginNeedsApproval"
+        case loginImpossible = "settings.loginImpossible"
+        case openSystemSettings = "button.openSystemSettings"
+
+        // Notifications in the setup and the settings
+        case notifications = "settings.notifications"
+        case notifyWaiting = "settings.notifyWaiting"
+        case notifyContinued = "settings.notifyContinued"
+        case notifyAttention = "settings.notifyAttention"
+        case notificationsAllow = "button.allowNotifications"
+        case notificationsNotAsked = "settings.notificationsNotAsked"
+        case notificationsAllowed = "settings.notificationsAllowed"
+        case notificationsRefused = "settings.notificationsRefused"
+        case notificationsBorrowed = "settings.notificationsBorrowed"
     }
 
     private let texts: [String: String]

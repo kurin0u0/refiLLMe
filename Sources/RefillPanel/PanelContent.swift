@@ -30,11 +30,21 @@ public struct PanelContent: Equatable, Sendable {
         public var canDismiss = false
     }
 
-    public enum Banner: Equatable, Sendable {
-        case notSaved
-        case paused
-        case offline
-        case lid
+    /// Why nothing is sent, for everything at once.
+    public struct Banner: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            case notSaved
+            case notSetUp
+            case paused
+            case blocked
+            case offline
+            case lid
+        }
+
+        public var kind: Kind
+        public var text: String
+        /// Leads to the setup or the settings.
+        public var button: String?
     }
 
     public var icon: Icon
@@ -46,11 +56,17 @@ public struct PanelContent: Equatable, Sendable {
     public var waiting: [Row] = []
     public var reminders: [Row] = []
     public var recent: [Row] = []
+    /// How the agents are doing.
+    public var agents: [AgentContent]
 
     public var isEmpty: Bool { attention.isEmpty && waiting.isEmpty && reminders.isEmpty && recent.isEmpty }
 
-    public init(_ snapshot: Runner.Snapshot, now: Date, texts: Texts) {
+    public init(_ snapshot: Runner.Snapshot, health: [Agent: AgentHealth] = [:], now: Date, texts: Texts) {
         isPaused = snapshot.state.isPaused
+        agents = Agent.allCases.compactMap { agent in
+            guard let health = health[agent], health.status != .notSupportedYet else { return nil }
+            return AgentContent(agent, health, snapshot.settings, texts)
+        }
         let active = snapshot.state.records.filter(\.isPending)
         for record in active.sorted(by: { ($0.due ?? $0.stop.resetsAt, $0.id.turn) < ($1.due ?? $1.stop.resetsAt, $1.id.turn) }) {
             var row = Row(
@@ -80,18 +96,12 @@ public struct PanelContent: Equatable, Sendable {
             )
         }
 
-        let holds = Set(snapshot.holds.filter { agent, _ in active.contains { $0.id.agent == agent && $0.phase == .waiting } }.values.map(\.kind))
-        if !snapshot.isSaved {
-            banner = .notSaved
-        } else if isPaused {
-            banner = .paused
-        } else if holds.contains(.offline) {
-            banner = .offline
-        } else if holds.contains(.lidClosed) {
-            banner = .lid
+        banner = Banner(snapshot, waiting: Set(active.filter { $0.phase == .waiting }.map(\.id.agent)), texts)
+        let needsUser = switch banner?.kind {
+        case .notSaved, .notSetUp, .blocked: true
+        case .paused, .offline, .lid, nil: false
         }
-
-        if !attention.isEmpty || !snapshot.isSaved {
+        if !attention.isEmpty || needsUser {
             icon = .attention
             summary = texts(.iconAttention)
         } else if !waiting.isEmpty {
@@ -118,6 +128,30 @@ public struct PanelContent: Equatable, Sendable {
         case .tooLate: .tooLate
         case .reminded: .reminded
         case .skipped, nil: .skipped
+        }
+    }
+}
+
+private extension PanelContent.Banner {
+    /// - Parameter waiting: Agents with a conversation that waits.
+    init?(_ snapshot: Runner.Snapshot, waiting: Set<Agent>, _ texts: Texts) {
+        let blocks = Agent.allCases.compactMap { agent in snapshot.holds[agent]?.block.map { (agent: agent, block: $0) } }
+        if !snapshot.isSaved {
+            self.init(kind: .notSaved, text: texts(.bannerNotSaved))
+        } else if snapshot.settings.setUpAt == nil {
+            self.init(kind: .notSetUp, text: texts(.bannerNotSetUp), button: texts(.bannerSetUp))
+        } else if snapshot.state.isPaused {
+            self.init(kind: .paused, text: texts(.bannerPaused))
+        } else if let found = blocks.first(where: { $0.block != .missing || waiting.contains($0.agent) }) {
+            var button: String?
+            if case .otherTool = found.block { button = texts(.bannerChoose) }
+            self.init(kind: .blocked, text: texts.explanation(found.block, found.agent), button: button)
+        } else if waiting.contains(where: { snapshot.holds[$0] == .offline }) {
+            self.init(kind: .offline, text: texts(.bannerOffline))
+        } else if waiting.contains(where: { snapshot.holds[$0] == .lidClosed }) {
+            self.init(kind: .lid, text: texts(.bannerLid))
+        } else {
+            return nil
         }
     }
 }
@@ -217,17 +251,6 @@ private extension PanelContent.Row {
 }
 
 private extension Hold {
-    enum Kind { case paused, blocked, offline, lidClosed }
-
-    var kind: Kind {
-        switch self {
-        case .paused: .paused
-        case .blocked: .blocked
-        case .offline: .offline
-        case .lidClosed: .lidClosed
-        }
-    }
-
     var key: Texts.Key {
         switch self {
         case .paused: .heldPaused
@@ -235,6 +258,10 @@ private extension Hold {
         case .offline: .heldOffline
         case .lidClosed: .heldLid
         }
+    }
+
+    var block: Surroundings.Block? {
+        if case .blocked(let block) = self { block } else { nil }
     }
 }
 
@@ -244,6 +271,17 @@ extension Texts {
         switch agent {
         case .codex: "Codex"
         case .antigravity: "Antigravity"
+        }
+    }
+
+    /// Why nothing is sent to an agent.
+    func explanation(_ block: Surroundings.Block, _ agent: Agent) -> String {
+        let name = name(agent)
+        return switch block {
+        case .otherTool(let tool): self(.bannerRival, ["tool": tool, "agent": name])
+        case .missing: self(.bannerMissing, ["agent": name])
+        case .tooOld: self(.bannerTooOld, ["agent": name])
+        case .incompatible: self(.bannerIncompatible, ["agent": name])
         }
     }
 

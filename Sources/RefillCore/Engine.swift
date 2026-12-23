@@ -93,8 +93,10 @@ public struct Surroundings: Equatable, Sendable {
     public enum Block: Equatable, Sendable {
         /// Another tool also continues conversations and the user has not chosen yet.
         case otherTool(String)
-        /// Missing, too old, or changed in a way we do not understand.
-        case unusable(String)
+        case missing
+        case tooOld
+        /// It is there, but works in a way we do not understand.
+        case incompatible
     }
 
     public init() {}

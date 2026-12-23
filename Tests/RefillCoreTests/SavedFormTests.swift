@@ -58,8 +58,8 @@ import Testing
         settings.notifiesContinued = false
         settings.notifiesAttention = false
         settings.unmanaged = [.codex]
-        settings.firstLaunch = date
-        settings.finishedSetup = true
+        settings.harmlessTools = ["Other"]
+        settings.setUpAt = date
         #expect(untouched(settings, Settings()) == ["version"])
         #expect(try afterSaving(settings) == settings)
     }

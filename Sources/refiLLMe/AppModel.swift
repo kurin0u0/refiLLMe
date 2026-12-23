@@ -5,24 +5,41 @@ import RefillCore
 import RefillPanel
 import RefillRuntime
 
-/// Holds the parts together: the list, Codex, and what is on screen. Decides nothing.
+/// Holds the parts together: the list, Codex, the Mac, and what is on screen. Decides nothing.
 @MainActor
 @Observable
 final class AppModel {
     private(set) var snapshot: Runner.Snapshot
+    /// What the user has chosen. Only the interface changes it, so this is always the newest there is.
+    private(set) var settings: RefillCore.Settings
+    private(set) var health: [Agent: AgentHealth]
+    private(set) var isLookingAround = false
+    private(set) var notifications = Notifier.Permission.notAsked
+    private(set) var loginItem = LoginItem.Status.off
     let texts: Texts
+    /// Opens the setup or the settings, whichever comes next.
+    @ObservationIgnored var showSettings: () -> Void = {}
 
     @ObservationIgnored private var runner: Runner?
     @ObservationIgnored private var lock: StoreLock?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
-    @ObservationIgnored private lazy var notifier = Notifier(texts: texts) { [weak self] button, id, conversation in
-        self?.press(button, id, conversation)
+    @ObservationIgnored private var surroundings = Surroundings()
+    @ObservationIgnored private let finder = CodexFinder(clientVersion: AppInfo.version) { await CodexApp.paths() }
+    /// In the order in which they were pressed.
+    @ObservationIgnored private let wishes = AsyncStream.makeStream(of: Event.self)
+    @ObservationIgnored private lazy var notifier = Notifier(texts: texts) { [weak self] press in
+        switch press {
+        case .button(let button, let id, let conversation): self?.press(button, id, conversation)
+        case .settings: self?.showSettings()
+        }
     }
 
     /// Shows a list without doing anything. `start` brings it to life.
-    init(texts: Texts, snapshot: Runner.Snapshot = Runner.Snapshot()) {
+    init(texts: Texts, snapshot: Runner.Snapshot = Runner.Snapshot(), health: [Agent: AgentHealth] = [:]) {
         self.texts = texts
         self.snapshot = snapshot
+        self.health = health
+        settings = snapshot.settings
     }
 
     func start(folder: URL) async throws {
@@ -30,7 +47,7 @@ final class AppModel {
         lock = try store.lock()
         let contents = try store.load(now: Date())
 
-        let finder = CodexFinder(clientVersion: AppInfo.version) { await CodexApp.paths() }
+        let finder = finder
         let codex = CodexConnector(
             home: CodexHome(), codex: { await finder.command() },
             open: { url, isInBackground in await CodexApp.open(url, isInBackground: isInBackground) }
@@ -45,22 +62,35 @@ final class AppModel {
         )
         self.runner = runner
         snapshot = await runner.snapshot
+        settings = snapshot.settings
 
         tasks = [
-            // The first time, this waits until the user has answered.
-            Task { [notifier] in await notifier.start() },
             Task { [weak self] in for await snapshot in snapshots { self?.snapshot = snapshot } },
             Task { [weak self] in for await notice in notices { self?.show(notice) } },
+            Task { [wishes] in for await wish in wishes.stream { await runner.handle(wish) } },
             Task { await codex.follow() },
         ]
+        // Another tool may be at work. Nothing is sent before that is known.
+        await lookAround()
+        await runner.handle(.surroundings(surroundings))
         await runner.start()
+        tasks.append(Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5 * 60))
+                await self?.lookAround()
+            }
+        })
+        if settings.setUpAt != nil { await askForNotifications() }
     }
 
     // MARK: - From the interface
 
-    func send(_ event: Event) {
-        guard let runner else { return }
-        Task { await runner.handle(event) }
+    func send(_ event: Event) { wishes.continuation.yield(event) }
+
+    func change(_ edit: (inout RefillCore.Settings) -> Void) {
+        edit(&settings)
+        send(.changeSettings(settings))
+        updateSurroundings()
     }
 
     func press(_ button: RowButton, _ id: StopID, _ conversation: String) {
@@ -76,9 +106,50 @@ final class AppModel {
         CodexApp.open(url, isInBackground: false)
     }
 
+    /// The end of the first setup. From now on, conversations that stop are continued.
+    func finishSetup(opensAtLogin: Bool) {
+        change { $0.setUpAt = $0.setUpAt ?? Date() }
+        if opensAtLogin { setLoginItem(true) }
+        Task { await askForNotifications() }
+    }
+
+    func setLoginItem(_ isOn: Bool) {
+        LoginItem.set(isOn)
+        loginItem = LoginItem.status
+    }
+
+    /// Does nothing when the user has answered before.
+    func askForNotifications() async {
+        await notifier.ask()
+        notifications = await notifier.permission()
+    }
+
+    // MARK: - The Mac
+
+    /// Looks again at everything that can change while nobody tells us.
+    func lookAround() async {
+        guard runner != nil else { return }
+        isLookingAround = true
+        health = [.codex: await finder.health(), .antigravity: AgentHealth(.notSupportedYet)]
+        isLookingAround = false
+        updateSurroundings()
+        loginItem = LoginItem.status
+        notifications = await notifier.permission()
+    }
+
+    private func updateSurroundings() {
+        let old = surroundings
+        for (agent, health) in health { surroundings.blocked[agent] = health.block(agent, settings) }
+        guard surroundings != old else { return }
+        send(.surroundings(surroundings))
+        guard settings.setUpAt != nil, settings.notifiesAttention else { return }
+        for (agent, block) in surroundings.blocked where block != .missing && old.blocked[agent] != block {
+            notifier.show(NoticeText(block, agent, texts: texts), about: nil)
+        }
+    }
+
     private func show(_ notice: Notice) {
-        guard let text = NoticeText(notice, settings: snapshot.settings, now: Date(), texts: texts) else { return }
-        notifier.show(text, about: notice.stop)
+        notifier.show(NoticeText(notice, settings: settings, now: Date(), texts: texts), about: notice.stop)
     }
 }
 

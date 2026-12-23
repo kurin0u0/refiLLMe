@@ -1,3 +1,4 @@
+import AppKit
 import RefillCore
 import RefillPanel
 import UserNotifications
@@ -5,54 +6,91 @@ import UserNotifications
 /// Shows notifications and passes on what is pressed in them.
 @MainActor
 final class Notifier: NSObject {
-    private let center = UNUserNotificationCenter.current()
-    private let texts: Texts
-    private let pressed: (RowButton, StopID, _ conversation: String) -> Void
-    /// macOS turns some apps without a signature away. Script Editor then speaks for us, without buttons.
-    private var isTurnedAway = false
-
-    init(texts: Texts, pressed: @escaping (RowButton, StopID, _ conversation: String) -> Void) {
-        self.texts = texts
-        self.pressed = pressed
+    enum Permission {
+        case notAsked
+        case allowed
+        case refused
+        /// macOS turns some apps without a signature away. Script Editor then speaks for us, without buttons.
+        case borrowed
     }
 
-    func start() async {
+    enum Press {
+        case button(RowButton, StopID, conversation: String)
+        case settings
+    }
+
+    private let center = UNUserNotificationCenter.current()
+    private let texts: Texts
+    private let pressed: (Press) -> Void
+    private var isTurnedAway = false
+
+    init(texts: Texts, pressed: @escaping (Press) -> Void) {
+        self.texts = texts
+        self.pressed = pressed
+        super.init()
         center.delegate = self
         // One category for every set of buttons a notification can have.
-        let sets = RowButton.allCases.map { [$0] }
-        center.setNotificationCategories(Set(sets.map { buttons in
+        center.setNotificationCategories(Set(RowButton.allCases.map { button in
             UNNotificationCategory(
-                identifier: Self.category(buttons),
-                actions: buttons.map { UNNotificationAction(identifier: $0.rawValue, title: $0.title(texts), options: $0 == .open ? .foreground : []) },
+                identifier: button.rawValue,
+                actions: [UNNotificationAction(identifier: button.rawValue, title: button.title(texts), options: button == .open ? .foreground : [])],
                 intentIdentifiers: []
             )
         }))
+    }
+
+    // MARK: - Permission
+
+    /// The first time, this waits until the user has answered.
+    func ask() async {
         do {
-            try await Self.askForPermission()
+            try await Self.request()
         } catch {
-            isTurnedAway = true
+            // A refusal is an error too, but then macOS remembers it.
+            isTurnedAway = await Self.status() == .notDetermined
         }
     }
 
-    /// Waits until the user has answered, the first time.
-    private nonisolated static func askForPermission() async throws {
+    func permission() async -> Permission {
+        if isTurnedAway { return .borrowed }
+        return switch await Self.status() {
+        case .notDetermined: .notAsked
+        case .denied: .refused
+        default: .allowed
+        }
+    }
+
+    private nonisolated static func request() async throws {
         _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
-    func show(_ text: NoticeText, about stop: QuotaStop) {
+    private nonisolated static func status() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    static func openSystemSettings() {
+        let page = "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")"
+        if let url = URL(string: page) { NSWorkspace.shared.open(url) }
+    }
+
+    // MARK: - Showing
+
+    /// - Parameter stop: What it is about. Without one, a click leads to the settings.
+    func show(_ text: NoticeText, about stop: QuotaStop?) {
         guard !isTurnedAway else { return showWithoutButtons(text) }
         let content = UNMutableNotificationContent()
         content.title = text.title
         content.subtitle = text.subtitle
         content.body = text.body
         content.sound = .default
-        content.categoryIdentifier = Self.category(text.buttons)
-        content.userInfo = ["agent": stop.id.agent.rawValue, "turn": stop.id.turn, "conversation": stop.conversation]
+        content.categoryIdentifier = text.button?.rawValue ?? ""
+        if let stop {
+            content.userInfo = ["agent": stop.id.agent.rawValue, "turn": stop.id.turn, "conversation": stop.conversation]
+        }
         // News about the same stop takes the place of what was said before.
-        center.add(UNNotificationRequest(identifier: "\(stop.id.agent.rawValue).\(stop.id.turn)", content: content, trigger: nil))
+        let identifier = stop.map { "\($0.id.agent.rawValue).\($0.id.turn)" } ?? "settings"
+        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
     }
-
-    private static func category(_ buttons: [RowButton]) -> String { buttons.map(\.rawValue).joined(separator: "+") }
 
     private func showWithoutButtons(_ text: NoticeText) {
         let process = Process()
@@ -64,6 +102,8 @@ final class Notifier: NSObject {
         ]
         try? process.run()
     }
+
+    private func press(_ press: Press) { pressed(press) }
 }
 
 extension Notifier: UNUserNotificationCenterDelegate {
@@ -75,14 +115,13 @@ extension Notifier: UNUserNotificationCenterDelegate {
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier != UNNotificationDismissActionIdentifier else { return }
         let info = response.notification.request.content.userInfo
         guard let agent = (info["agent"] as? String).flatMap(Agent.init), let turn = info["turn"] as? String,
-              let conversation = info["conversation"] as? String, response.actionIdentifier != UNNotificationDismissActionIdentifier
-        else { return }
+              let conversation = info["conversation"] as? String
+        else { return await press(.settings) }
         // A click on the notification itself opens the conversation.
         let button = RowButton(rawValue: response.actionIdentifier) ?? .open
-        await press(button, StopID(agent: agent, turn: turn), conversation)
+        await press(.button(button, StopID(agent: agent, turn: turn), conversation: conversation))
     }
-
-    private func press(_ button: RowButton, _ id: StopID, _ conversation: String) { pressed(button, id, conversation) }
 }

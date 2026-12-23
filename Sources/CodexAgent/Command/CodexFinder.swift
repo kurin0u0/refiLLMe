@@ -1,4 +1,5 @@
 import Foundation
+import RefillCore
 
 /// Finds a `codex` that is new enough. Asks again after the desktop app was updated.
 public actor CodexFinder {
@@ -31,6 +32,17 @@ public actor CodexFinder {
         }
         if let newest { return .tooOld(newest) }
         return paths.isEmpty ? .missing : .unusable
+    }
+
+    /// Whether Codex can be used, and whether something else looks after it as well.
+    public func health() async -> AgentHealth {
+        let status: AgentHealth.Status = switch await find() {
+        case .ready(_, let version): .ready(version: version.description)
+        case .tooOld(let version): .tooOld(version: version.description, oldest: CodexVersion.oldestSupported.description)
+        case .unusable: .incompatible
+        case .missing: .missing
+        }
+        return AgentHealth(status, otherTools: await OtherTools.look())
     }
 
     public func command() async -> CodexCommand? {

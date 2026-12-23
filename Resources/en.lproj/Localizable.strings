@@ -79,6 +79,13 @@
 "banner.notSaved" = "The list cannot be saved, so nothing is sent. Is the disk full?";
 "banner.offline" = "No network. It goes on once the connection is back.";
 "banner.lid" = "The lid is closed and there is no power, so nothing is sent.";
+"banner.notSetUp" = "Not set up yet, so nothing is sent.";
+"banner.rival" = "{tool} also continues {agent}. Nothing is sent until you choose one.";
+"banner.missing" = "{agent} was not found, so nothing is sent.";
+"banner.tooOld" = "{agent} is too old, so nothing is sent. Please update the ChatGPT app.";
+"banner.incompatible" = "{agent} does not answer as expected, so nothing is sent.";
+"button.choose" = "Choose";
+"button.setUp" = "Set Up";
 
 /* The icon, for VoiceOver */
 "icon.idle" = "refiLLMe, nothing is waiting";
@@ -94,3 +101,70 @@
 "notice.attention" = "{reason}.";
 "notice.tooLate" = "More than {hours} hours have passed since the reset, so this was not continued.";
 "notice.stillExhausted" = "There is no quota yet. {left} to go.";
+
+/* An agent on this Mac */
+"agent.ready" = "Ready";
+"agent.version" = "Version {version}";
+"agent.missing" = "Not installed";
+"agent.missingDetail" = "refiLLMe continues conversations in the ChatGPT desktop app.";
+"agent.tooOld" = "Too old";
+"agent.tooOldDetail" = "This is version {version}. refiLLMe needs {oldest} or newer, so please update the ChatGPT app.";
+"agent.incompatible" = "Cannot be used";
+"agent.incompatibleDetail" = "It does not answer as expected, so nothing is sent. An update of ChatGPT or refiLLMe may help.";
+"agent.notSupportedYet" = "Not supported yet";
+"agent.leftToOther" = "Left to another tool";
+"agent.hasRival" = "Another tool is at work";
+"button.takeOver" = "Let refiLLMe Do It";
+
+/* Another tool that also continues conversations */
+"rival.title" = "{tool} also continues {agent}";
+"rival.why" = "With both at work, a conversation would get two messages. Nothing is sent until you choose one.";
+"rival.byCommand" = "To use refiLLMe, stop {tool} with this line in Terminal:";
+"rival.byMenu" = "To use refiLLMe, switch off auto-continue in {tool}, or quit it and remove it from your login items.";
+"button.checkAgain" = "Check Again";
+"rival.stillThere" = "It is still there.";
+"button.isOff" = "It Is Switched Off";
+"button.leave" = "Leave {agent} to {tool}";
+"rival.harmless" = "You said that {tool} no longer continues anything";
+"button.undo" = "Undo";
+"button.copy" = "Copy";
+
+/* First setup */
+"setup.title" = "Set up refiLLMe";
+"setup.text" = "When a conversation stops at its 5-hour limit, refiLLMe waits for the reset and continues it for you.";
+"button.start" = "Start";
+"setup.onThisMac" = "On This Mac";
+
+/* Settings */
+"settings.title" = "refiLLMe Settings";
+"button.settings" = "Settings";
+"settings.fullAccess" = "Conversations with full access";
+"settings.fullAccessWhy" = "They can change anything on this Mac without asking. Continued automatically, they do so while nobody is watching.";
+"settings.fullAccessContinue" = "Continue them as well";
+"settings.fullAccessRemind" = "Only remind me";
+"settings.fullAccessUndecided" = "Until you choose, you are only reminded.";
+"settings.whenToContinue" = "When to Continue";
+"settings.weekly" = "Continue after the weekly limit as well";
+"settings.weeklyDetail" = "The reset can be days away.";
+"settings.maxInARow" = "Stop after continuing";
+"settings.maxInARowDetail" = "The count starts again once you write something yourself.";
+"settings.times" = "{count} times";
+"settings.maxHoursLate" = "Too late to continue after";
+"settings.maxHoursLateDetail" = "For example when the Mac was asleep at the reset.";
+"settings.hours" = "{count} hours";
+"settings.general" = "General";
+"settings.openAtLogin" = "Open at login";
+"settings.loginNeedsApproval" = "Switch refiLLMe on in System Settings, under Login Items.";
+"settings.loginImpossible" = "First move refiLLMe to the Applications folder and open it from there.";
+"button.openSystemSettings" = "Open System Settings";
+
+/* Notifications in the setup and the settings */
+"settings.notifications" = "Notifications";
+"settings.notifyWaiting" = "A conversation has stopped at its limit";
+"settings.notifyContinued" = "A conversation has been continued";
+"settings.notifyAttention" = "Something needs you";
+"button.allowNotifications" = "Allow Notifications";
+"settings.notificationsNotAsked" = "They tell you when a conversation stops, continues or needs you.";
+"settings.notificationsAllowed" = "Allowed";
+"settings.notificationsRefused" = "Switched off in System Settings";
+"settings.notificationsBorrowed" = "They come from Script Editor, because macOS turns apps without a signature away.";
