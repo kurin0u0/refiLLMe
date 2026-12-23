@@ -32,7 +32,7 @@
 | E14 | 连续次数：满 10 次停下；用户开过回合就清零；5 分钟内又被拒 3 次停下 |
 | E15 | 超过 24 小时 |
 | E16 | 暂停、撞车、合盖没插电、断网：都不发，解除后先确认额度 |
-| E17 | 只留最近 20 条；同一个编号再出现，不会重新开始 |
+| E17 | 列表只显示最近 20 条；同一个编号再出现，不会重新开始，不在这 20 条里也一样 |
 | E18 | 随机事件几千遍：每次中断最多一次发送，除非确定上一次没发出去，或者用户自己点了 |
 
 ## 3. `CodexAgent`
@@ -76,4 +76,4 @@
 | 单 | 测了什么 | 结果 |
 | --- | --- | --- |
 | 2 | 空 App 在 GitHub 的 Mac（macOS 15，Intel）上编译、打包、打开。请求通知，登记和取消开机自启 | 编译、打包、打开、登记和取消开机自启都成功，不需要苹果签名。请求通知没有报错，但 8 秒内没等到结果，截图里也没看到询问，要在 Owner 的 Mac 上确认。一个安装包同时支持 Apple 芯片和 Intel |
-| 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 71 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |
+| 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 72 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |

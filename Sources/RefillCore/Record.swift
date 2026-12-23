@@ -81,10 +81,15 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
 public struct State: Codable, Equatable, Sendable {
     public var version = 1
     public var isPaused = false
-    /// Active records and the last finished ones, oldest stop first.
+    /// Active records and the finished ones of the last weeks, oldest stop first.
     public var records: [Record] = []
     /// By conversation.
     public var chains: [String: Chain] = [:]
 
     public init() {}
+
+    /// The last finished ones for the list, newest first.
+    public func recent(_ count: Int = 20) -> [Record] {
+        Array(records.filter { !$0.isActive }.sorted { $0.since > $1.since }.prefix(count))
+    }
 }

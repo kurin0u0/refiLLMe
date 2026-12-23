@@ -144,7 +144,7 @@ public struct Engine: Sendable {
             break
         }
         advance(now, &effects)
-        forgetOldRecords()
+        forgetOldRecords(now)
         return effects
     }
 
@@ -235,7 +235,8 @@ public struct Engine: Sendable {
 
     /// The same stop seen again: a subtask reported it first, or the title or access became known.
     private mutating func update(_ index: Int, with stop: QuotaStop, _ now: Date) {
-        guard [.waiting, .remindOnly].contains(state.records[index].phase) else { return }
+        // Up to the moment of sending. What is learned while the quota is being asked counts as well.
+        guard [.waiting, .askingQuota, .checking, .remindOnly].contains(state.records[index].phase) else { return }
         let old = state.records[index].stop
         guard old != stop, old.conversation == stop.conversation else { return }
         var merged = stop
@@ -692,10 +693,9 @@ public struct Engine: Sendable {
         if isWanted { effects.append(.notify(Notice(kind, stop))) }
     }
 
-    private mutating func forgetOldRecords() {
-        let finished = state.records.filter { !$0.isActive }.sorted { $0.since < $1.since }
-        guard finished.count > Timing.finishedToKeep else { return }
-        let old = Set(finished.dropLast(Timing.finishedToKeep).map(\.id))
-        state.records.removeAll { old.contains($0.id) }
+    /// A finished record keeps the same stop from being taken for a new one, so it stays
+    /// for longer than any log is looked at.
+    private mutating func forgetOldRecords(_ now: Date) {
+        state.records.removeAll { !$0.isActive && now.timeIntervalSince($0.since) > Timing.remember }
     }
 }

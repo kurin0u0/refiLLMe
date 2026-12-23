@@ -397,17 +397,23 @@ private let t2 = StopID.turn("t2")
         #expect(bench.phase(t1) == .askingQuota)
     }
 
-    @Test("E17: only the last 20 finished ones are kept")
-    func forgetsOldOnes() {
+    @Test("E17: the list shows the last 20 finished ones, but none is forgotten while its log may come back")
+    func remembersFinished() {
         var bench = Bench()
-        for number in 1...30 {
-            bench.on(.stopped(.sample("x\(number)", in: "c\(number)")))
+        for number in 0..<31 {
+            bench.on(.stopped(.sample("x\(number)", in: "c\(number)", at: bench.now)))
             bench.now += 1
             bench.on(.skip(.turn("x\(number)")))
         }
-        #expect(bench.engine.state.records.count == 20)
-        #expect(bench.engine.record(.turn("x10")) == nil)
-        #expect(bench.engine.record(.turn("x11")) != nil)
+        #expect(bench.engine.state.recent().map(\.id.turn) == (11..<31).reversed().map { "x\($0)" })
+
+        // After a restart the logs tell everything again.
+        #expect(bench.on(.stopped(.sample("x0", in: "c0"))) == [])
+        #expect(bench.outcome(.turn("x0")) == .skipped)
+
+        bench.now += 31 * 86400
+        bench.on(.tick)
+        #expect(bench.engine.state.records.isEmpty)
     }
 
     @Test("E17: the same stop seen again does not start over")
@@ -479,6 +485,21 @@ private let t2 = StopID.turn("t2")
         var bench = Bench { $0.firstLaunch = Bench.start + 10 }
         #expect(bench.on(.stopped(.sample())).isEmpty)
         #expect(bench.reason(.turn("t1")) == .stoppedBeforeSetup)
+    }
+
+    @Test("Access that turns out unreadable while the quota is being asked stops the send", arguments: [false, true])
+    func accessLearnedLate(isChecking: Bool) {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.wait(3660)
+        if isChecking { bench.on(.quota(.codex, .available)) }
+        bench.on(.stopped(.sample(access: .unreadable)))
+        if !isChecking { bench.on(.quota(.codex, .available)) }
+        bench.on(.movedOn(.turn("t1"), .no))
+        bench.wait(600)
+        #expect(bench.sends(.turn("t1")) == 0)
+        #expect(bench.phase(.turn("t1")) == .remindOnly)
+        #expect(bench.reason(.turn("t1")) == .accessUnreadable)
     }
 
     @Test("7.1: skipping covers only this one stop")
