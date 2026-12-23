@@ -44,7 +44,7 @@ Codex 桌面版的对话因为 5 小时额度停下以后，等到重置，确�
 
 | 目录 | 放什么 | 原定负责 |
 | --- | --- | --- |
-| `Sources/RefillCore/`、`Tests/RefillCoreTests/` | 等待列表、规则、账本 | ChatGPT |
+| `Sources/RefillCore/`、`Sources/RefillRuntime/` 和各自的测试 | 等待列表、规则、账本、存盘、定时 | ChatGPT |
 | `Sources/CodexAgent/`、`Tests/CodexAgentTests/` | 读日志、查额度、发送、核对、撤回 | ChatGPT |
 | `Sources/refiLLMe/`、`Resources/` | 界面、通知、系统功能、图标、中英文文案 | Claude |
 | `Sources/refillctl/` | 开发用的命令行，不给用户 | ChatGPT |

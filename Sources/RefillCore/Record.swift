@@ -1,0 +1,90 @@
+import Foundation
+
+/// Where one stop has got to. The path is drawn in docs/codex-auto-continue/lld-opus.md.
+public enum Phase: String, Codable, Sendable {
+    case waiting
+    case askingQuota
+    case checking
+    /// On disk before the command runs, so a crash cannot lead to a second message.
+    case sending
+    /// The command did not end well. Waiting a moment before looking in the queue.
+    case verifying
+    case looking
+    case queued
+    case withdrawing
+    case remindOnly
+    case attention
+    case done
+
+    /// Between the first question and a certain answer. One at a time per agent.
+    var isBusy: Bool {
+        switch self {
+        case .askingQuota, .checking, .sending, .verifying, .looking: true
+        default: false
+        }
+    }
+}
+
+public enum Outcome: String, Codable, Sendable {
+    case continued
+    case continuedByUser
+    case skipped
+    /// The chance came too long after the reset.
+    case tooLate
+    /// Only reminded, and nobody asked for more.
+    case reminded
+}
+
+public struct Record: Codable, Equatable, Identifiable, Sendable {
+    /// What the user wants done with a message that is already on its way.
+    public enum Cancellation: String, Codable, Sendable {
+        case skipped
+        case continuedByUser
+        /// Paused or quit: take it back and wait.
+        case hold
+    }
+
+    public var stop: QuotaStop
+    public var phase: Phase
+    /// When this phase began.
+    public var since: Date
+    /// When to act next, if nothing happens before.
+    public var due: Date?
+    public var reason: Reason?
+    public var outcome: Outcome?
+    /// The user asked for this one, so the rules that only remind do not apply.
+    public var isApproved = false
+    /// Sends that certainly did not go out.
+    public var attempts = 0
+    /// False when the last send may have gone out.
+    public var mayRetry = true
+    public var queueItem: String?
+    public var wakes = 0
+    /// Unanswered questions since then, counting only time online.
+    public var troubleSince: Date?
+    public var cancellation: Cancellation?
+
+    public var id: StopID { stop.id }
+
+    public init(stop: QuotaStop, phase: Phase, since: Date, due: Date? = nil, reason: Reason? = nil) {
+        self.stop = stop
+        self.phase = phase
+        self.since = since
+        self.due = due
+        self.reason = reason
+    }
+
+    public var isActive: Bool { phase != .done }
+}
+
+/// Everything that has to survive a restart. Saved in `state.json`.
+public struct State: Codable, Equatable, Sendable {
+    public var version = 1
+    public var isPaused = false
+    /// Active records and the last finished ones, oldest stop first.
+    public var records: [Record] = []
+    /// By conversation.
+    public var chains: [String: Chain] = [:]
+
+    public init() {}
+}

@@ -12,18 +12,21 @@
 | `askingQuota` | 等待中 | 额度的回答 | 恢复了去 `checking`；没恢复换新时间回 `waiting`；查不到 1 分钟后再问，联网却连续 20 分钟查不到就 `attention` |
 | `checking` | 等待中 | 对话有没有新回合 | 没有就 `sending`；有就 `done(你自己继续了)` |
 | `sending` | 等待中 | `codex queue` 的结果 | 成功去 `queued`；报错去 `verifying`；没能启动，5 分钟后重试 |
-| `verifying` | 等待中 | 30 秒后核对队列 | 在队列里去 `queued`；报错且不在队列里，5 分钟后重试；其他一律 `attention` |
+| `verifying` | 等待中 | 过 30 秒 | `looking` |
+| `looking` | 等待中 | 队列里有没有这条消息 | 有就 `queued`；命令报错且队列里没有，5 分钟后重试；其他一律 `attention` |
 | `queued` | 等 Codex 开工 | 新回合 | 20 秒后后台唤起，再 40 秒后用普通链接，再 40 秒后 `attention(已排队，等你打开对话)` |
 | `withdrawing` | 正在撤回 | 撤回的结果 | 撤回了就按用户的意思走；撤不回来就 `attention(可能还会执行)` |
 | `remindOnly` | 不会自动继续 | 用户点「重置后继续」 | `waiting` |
 | `attention` | 需要处理 | 用户 | 看到新回合就 `done`；用户点「马上继续」回 `waiting` |
 | `done` | 最近 | | 留最近 20 条 |
 
-同一家同一时刻只有一条记录处在 `askingQuota` 到 `verifying` 之间，按停下的先后排队。
+同一家同一时刻只有一条记录处在 `askingQuota` 到 `looking` 之间，按停下的先后排队。
 
 **先落盘再动手**：每处理完一件事，先写 `state.json`。写失败就不执行这次的动作，把记录标成 `attention`。
 
-**重启**：`askingQuota`、`checking` 退回 `waiting`。`sending` 变成「不许重试」的 `verifying`。其他阶段原样接着走。
+**重启**：`askingQuota`、`checking` 退回 `waiting`。`sending` 变成「不许重试」的 `verifying`。`withdrawing` 再撤一次。其他阶段原样接着走。
+
+**存盘**：写临时文件，刷到硬盘上，再替换，断电也不会只写了一半。`state.json` 读不懂时改名放一边，从空列表开始，这时已经停下的对话都只提醒，因为不知道发没发过。
 
 ## 2. 规则
 
@@ -74,6 +77,6 @@
 
 ## 5. 并发
 
-`RefillCore` 的状态只在一个 actor 里改。读日志、跑命令都在后台，结果排队交回来。每个子进程都有超时，到点先 `SIGTERM`，2 秒后 `SIGKILL`。
+`RefillCore` 的状态只在 `Runner` 这一个 actor 里改。读日志、跑命令都在后台，结果排队交回来。每个子进程都有超时，到点先 `SIGTERM`，2 秒后 `SIGKILL`。
 
 同一时间只许一个 refiLLMe 在跑，靠 `state.json` 旁边的锁文件。

@@ -71,4 +71,6 @@
 
 ## 5. 结果
 
-每张单补。
+| 单 | 测试文件 | 结果 |
+| --- | --- | --- |
+| 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 67 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |

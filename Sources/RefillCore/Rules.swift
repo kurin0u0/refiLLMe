@@ -1,0 +1,77 @@
+import Foundation
+
+/// Why a conversation is not simply continued.
+public enum Reason: String, Codable, Sendable {
+    // Shown, but only continued when the user says so.
+    case stoppedBeforeSetup
+    case unknownOrigin
+    case weekly
+    case accessUnreadable
+    case fullAccess
+    case tooManyInARow
+
+    // Needs the user.
+    case turnedAway
+    case quotaUnreadable
+    case conversationUnreadable
+    case sendFailed
+    /// The message may or may not have gone out. It is not sent again.
+    case unclear
+    case queuedNotStarted
+    /// The user stopped it, but the message could not be taken back.
+    case mayStillRun
+
+    // Finished differently than asked.
+    case tooLateToStop
+}
+
+public enum Verdict: Equatable, Sendable {
+    /// The user leaves this agent to another tool.
+    case ignore
+    case proceed
+    case remind(Reason)
+    case attention(Reason)
+}
+
+/// How often refiLLMe has continued one conversation in a row.
+public struct Chain: Codable, Equatable, Sendable {
+    /// The turn our last message started.
+    public var startedTurn: String
+    public var continuedAt: Date
+    public var inARow: Int
+    /// How many of those stopped again right away, in a row.
+    public var turnedAway: Int
+
+    public init(startedTurn: String, continuedAt: Date, inARow: Int = 1, turnedAway: Int = 0) {
+        self.startedTurn = startedTurn
+        self.continuedAt = continuedAt
+        self.inARow = inARow
+        self.turnedAway = turnedAway
+    }
+}
+
+public enum Rules {
+    /// Decides once when a conversation stops and again right before sending. First match wins.
+    public static func verdict(for stop: QuotaStop, chain: Chain?, settings: Settings) -> Verdict {
+        if settings.unmanaged.contains(stop.id.agent) { return .ignore }
+        // Before setup is finished there is no first launch yet, so nothing counts as new.
+        guard let firstLaunch = settings.firstLaunch, stop.stoppedAt >= firstLaunch else {
+            return .remind(.stoppedBeforeSetup)
+        }
+        if !stop.originIsKnown { return .remind(.unknownOrigin) }
+        if stop.window == .weekly, !settings.continuesAfterWeekly { return .remind(.weekly) }
+        switch stop.access {
+        case .unreadable:
+            return .remind(.accessUnreadable)
+        case .full where settings.fullAccess != .continueToo:
+            return .remind(.fullAccess)
+        case .full, .limited:
+            break
+        }
+        if let chain {
+            if chain.inARow >= settings.maxInARow { return .remind(.tooManyInARow) }
+            if chain.turnedAway >= Timing.maxTurnedAway { return .attention(.turnedAway) }
+        }
+        return .proceed
+    }
+}
