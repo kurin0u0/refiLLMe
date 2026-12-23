@@ -75,16 +75,34 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var isActive: Bool { phase != .done }
+
+    /// A message of ours may be in the agent's queue, or on its way there.
+    /// Not to be told from `queueItem`, which is only known when all went well.
+    public var mayHaveMessageOut: Bool {
+        switch phase {
+        case .sending, .verifying, .looking, .queued, .withdrawing:
+            return true
+        case .attention:
+            return reason == .unclear || reason == .queuedNotStarted || reason == .mayStillRun
+        case .waiting, .askingQuota, .checking, .remindOnly, .done:
+            return false
+        }
+    }
 }
 
 /// Everything that has to survive a restart. Saved in `state.json`.
 public struct State: Codable, Equatable, Sendable {
     public var version = 1
     public var isPaused = false
-    /// Active records and the last finished ones, oldest stop first.
+    /// Active records and the finished ones of the last weeks, oldest stop first.
     public var records: [Record] = []
     /// By conversation.
     public var chains: [String: Chain] = [:]
 
     public init() {}
+
+    /// The last finished ones for the list, newest first.
+    public func recent(_ count: Int = 20) -> [Record] {
+        Array(records.filter { !$0.isActive }.sorted { $0.since > $1.since }.prefix(count))
+    }
 }

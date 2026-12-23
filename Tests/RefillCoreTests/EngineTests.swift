@@ -366,6 +366,97 @@ private let t2 = StopID.turn("t2")
         #expect(other.outcome(t1) == .skipped)
     }
 
+    /// Queued, woken twice, and still no turn.
+    private func stuckInQueue(item: String?) -> Bench {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .queued(item: item)))
+        bench.wait(100)
+        #expect(bench.reason(t1) == .queuedNotStarted)
+        bench.log = []
+        return bench
+    }
+
+    @Test("E11: pause and quit also take back a message nobody has picked up", arguments: [Event.setPaused(true), .prepareToQuit])
+    func holdsStuckOnes(event: Event) {
+        var bench = stuckInQueue(item: "q1")
+        #expect(bench.on(event) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        #expect(!bench.engine.isSettled)
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.engine.isSettled)
+        #expect(bench.phase(t1) == .waiting)
+        #expect(bench.reason(t1) == nil)
+        bench.wait(3600)
+        #expect(bench.sends(t1) == 0)
+    }
+
+    @Test("E11: the user continues while ours is stuck in the queue under a name we do not know")
+    func userContinuesPastStuckOne() {
+        var bench = stuckInQueue(item: nil)
+        #expect(bench.on(.turn("mine", at: bench.now, by: .user)) == [.withdraw(t1, conversation: "c1", item: nil)])
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.outcome(t1) == .continuedByUser)
+    }
+
+    /// Cut short while sending, and nothing in the queue.
+    private func unclear() -> Bench {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .unclear("cut short")))
+        bench.wait(30)
+        bench.on(.looked(t1, .missing))
+        #expect(bench.reason(t1) == .unclear)
+        return bench
+    }
+
+    @Test("E8: leaving Codex to another tool and coming back does not forget an unclear send")
+    func unmanagedKeepsUnclear() {
+        var bench = unclear()
+        var settings = bench.engine.settings
+        settings.unmanaged = [.codex]
+        bench.on(.changeSettings(settings))
+        bench.on(.withdrawn(t1, .gone))
+        #expect(bench.outcome(t1) == .skipped)
+
+        settings.unmanaged = []
+        bench.on(.changeSettings(settings))
+        bench.on(.launched)
+        #expect(bench.on(.stopped(.sample())) == [])
+        bench.wait(7200)
+        #expect(bench.sends(t1) == 1)
+    }
+
+    @Test("E8: a pause does not make an unclear send any clearer")
+    func pauseKeepsUnclear() {
+        var bench = unclear()
+        bench.on(.setPaused(true))
+        bench.on(.withdrawn(t1, .gone))
+        #expect(bench.phase(t1) == .attention)
+        #expect(bench.reason(t1) == .unclear)
+        bench.on(.setPaused(false))
+        bench.wait(7200)
+        #expect(bench.sends(t1) == 1)
+    }
+
+    @Test("E11: a pause or quitting while a skipped message is taken back leaves it skipped", arguments: [Event.setPaused(true), .prepareToQuit])
+    func skipOutlivesHold(event: Event) {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .queued(item: "q1")))
+        bench.on(.skip(t1))
+        bench.on(event)
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.outcome(t1) == .skipped)
+
+        bench.on(.setPaused(false))
+        bench.on(.launched)
+        bench.wait(7200)
+        #expect(bench.sends(t1) == 1)
+    }
+
     @Test("A restart while taking back asks again")
     func restartWhileWithdrawing() {
         var bench = queued()
@@ -397,17 +488,23 @@ private let t2 = StopID.turn("t2")
         #expect(bench.phase(t1) == .askingQuota)
     }
 
-    @Test("E17: only the last 20 finished ones are kept")
-    func forgetsOldOnes() {
+    @Test("E17: the list shows the last 20 finished ones, but none is forgotten while its log may come back")
+    func remembersFinished() {
         var bench = Bench()
-        for number in 1...30 {
-            bench.on(.stopped(.sample("x\(number)", in: "c\(number)")))
+        for number in 0..<31 {
+            bench.on(.stopped(.sample("x\(number)", in: "c\(number)", at: bench.now)))
             bench.now += 1
             bench.on(.skip(.turn("x\(number)")))
         }
-        #expect(bench.engine.state.records.count == 20)
-        #expect(bench.engine.record(.turn("x10")) == nil)
-        #expect(bench.engine.record(.turn("x11")) != nil)
+        #expect(bench.engine.state.recent().map(\.id.turn) == (11..<31).reversed().map { "x\($0)" })
+
+        // After a restart the logs tell everything again.
+        #expect(bench.on(.stopped(.sample("x0", in: "c0"))) == [])
+        #expect(bench.outcome(.turn("x0")) == .skipped)
+
+        bench.now += 31 * 86400
+        bench.on(.tick)
+        #expect(bench.engine.state.records.isEmpty)
     }
 
     @Test("E17: the same stop seen again does not start over")
@@ -479,6 +576,21 @@ private let t2 = StopID.turn("t2")
         var bench = Bench { $0.firstLaunch = Bench.start + 10 }
         #expect(bench.on(.stopped(.sample())).isEmpty)
         #expect(bench.reason(.turn("t1")) == .stoppedBeforeSetup)
+    }
+
+    @Test("Access that turns out unreadable while the quota is being asked stops the send", arguments: [false, true])
+    func accessLearnedLate(isChecking: Bool) {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.wait(3660)
+        if isChecking { bench.on(.quota(.codex, .available)) }
+        bench.on(.stopped(.sample(access: .unreadable)))
+        if !isChecking { bench.on(.quota(.codex, .available)) }
+        bench.on(.movedOn(.turn("t1"), .no))
+        bench.wait(600)
+        #expect(bench.sends(.turn("t1")) == 0)
+        #expect(bench.phase(.turn("t1")) == .remindOnly)
+        #expect(bench.reason(.turn("t1")) == .accessUnreadable)
     }
 
     @Test("7.1: skipping covers only this one stop")

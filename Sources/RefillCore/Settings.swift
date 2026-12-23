@@ -69,5 +69,6 @@ public enum Timing {
     public static let answerLimit: TimeInterval = 180
     /// Keep the Mac awake for a continued turn, but not for ever.
     public static let maxRunning: TimeInterval = 6 * 3600
-    public static let finishedToKeep = 20
+    /// How long a finished stop is remembered.
+    public static let remember: TimeInterval = 30 * 86400
 }
