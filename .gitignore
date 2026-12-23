@@ -1,0 +1,33 @@
+# Real session logs and local state contain private conversations: never commit them
+*.jsonl
+*.log
+state.json
+
+# Credentials and signing files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
+
+# Xcode and Swift
+.build/
+.swiftpm/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult
+*.dSYM/
+*.app
+*.dmg
+*.zip
+
+# Editors and system files
+.idea/
+.vscode/
+.DS_Store
