@@ -6,15 +6,20 @@ cd "$(dirname "$0")/../.."
 
 version=$(tr -d '[:space:]' < VERSION)
 build=${BUILD_NUMBER:-$(git rev-list --count HEAD)}
-flags=(-c release --arch arm64 --product refiLLMe)
-
-swift build "${flags[@]}"
-binary="$(swift build "${flags[@]}" --show-bin-path)/refiLLMe"
 
 app=build/refiLLMe.app
 rm -rf "$app" build/refiLLMe.zip
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$binary" "$app/Contents/MacOS/refiLLMe"
+
+# One app for Apple silicon and Intel. Asking `swift build` for both at once needs Xcode, so build twice and join.
+binaries=()
+for arch in arm64 x86_64; do
+    flags=(-c release --arch "$arch" --product refiLLMe)
+    swift build "${flags[@]}"
+    binaries+=("$(swift build "${flags[@]}" --show-bin-path)/refiLLMe")
+done
+lipo -create -output "$app/Contents/MacOS/refiLLMe" "${binaries[@]}"
+
 cp -R Resources/*.lproj "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"

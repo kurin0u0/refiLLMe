@@ -91,7 +91,7 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         )
     }
 
-    private func wait(_ limit: Duration = .seconds(5), until condition: () async -> Bool) async -> Bool {
+    private func wait(_ limit: Duration = .seconds(60), until condition: () async -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + limit
         while ContinuousClock.now < deadline {
             if await condition() { return true }

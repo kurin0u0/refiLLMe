@@ -25,39 +25,26 @@ enum DeveloperCommand {
     }
 
     private func probeNotifications() async -> [String: String] {
-        let center = UNUserNotificationCenter.current()
-        // Nobody clicks the question on a build machine, so do not wait for the answer.
-        let question = Task { () -> String in
+        let (answers, answer) = AsyncStream.makeStream(of: String.self)
+        Task {
             do {
-                return try await center.requestAuthorization(options: [.alert, .sound]) ? "allowed" : "refused"
+                let center = UNUserNotificationCenter.current()
+                answer.yield(try await center.requestAuthorization(options: [.alert, .sound]) ? "allowed" : "refused")
             } catch {
-                return "error: \((error as NSError).domain) \((error as NSError).code)"
+                answer.yield("error: \((error as NSError).domain) \((error as NSError).code)")
             }
         }
-        let waiting = Task {
+        // Nobody clicks the question on a build machine, so do not wait for ever.
+        Task {
             try? await Task.sleep(for: .seconds(8))
-            question.cancel()
+            answer.yield("asking")
         }
-        let status = await firstResult(of: question, orAfter: .seconds(8))
-        waiting.cancel()
-        let settings = await center.notificationSettings()
+        let first = await answers.first { _ in true }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
         return [
-            "notifications.request": status ?? "asking",
+            "notifications.request": first ?? "none",
             "notifications.status": String(settings.authorizationStatus.rawValue),
         ]
-    }
-
-    private func firstResult(of task: Task<String, Never>, orAfter limit: Duration) async -> String? {
-        await withTaskGroup(of: String?.self) { group in
-            group.addTask { await task.value }
-            group.addTask {
-                try? await Task.sleep(for: limit)
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
     }
 
     private func probeLoginItem() -> [String: String] {

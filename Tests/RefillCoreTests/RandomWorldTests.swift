@@ -9,12 +9,14 @@ import Testing
     static let worlds = ProcessInfo.processInfo.environment["WORLDS"].flatMap(Int.init) ?? 1000
 
     @Test(arguments: 0..<10)
-    func neverSendsTwice(part: Int) {
+    func neverSendsTwice(part: Int) async {
         for seed in stride(from: part, to: Self.worlds, by: 10) {
             var world = World(seed: UInt64(seed))
             world.run(steps: 250)
             world.calmDown()
             #expect(world.problems.isEmpty, "seed \(seed): \(world.problems)")
+            // Let the tests that watch the clock have a turn.
+            await Task.yield()
         }
     }
 }

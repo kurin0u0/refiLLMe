@@ -71,6 +71,9 @@
 
 ## 5. 结果
 
-| 单 | 测试文件 | 结果 |
+每张单补。
+
+| 单 | 测了什么 | 结果 |
 | --- | --- | --- |
-| 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 67 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |
+| 2 | 空 App 在 GitHub 的 Mac（macOS 15，Intel）上编译、打包、打开。请求通知，登记和取消开机自启 | 都成功。没有苹果签名也能登记开机自启。请求通知时系统照常问用户，没有直接拒绝。一个安装包同时支持 Apple 芯片和 Intel |
+| 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 71 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |
