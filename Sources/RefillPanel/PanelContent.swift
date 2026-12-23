@@ -51,7 +51,7 @@ public struct PanelContent: Equatable, Sendable {
 
     public init(_ snapshot: Runner.Snapshot, now: Date, texts: Texts) {
         isPaused = snapshot.state.isPaused
-        let active = snapshot.state.records.filter(\.isActive)
+        let active = snapshot.state.records.filter(\.isPending)
         for record in active.sorted(by: { ($0.due ?? $0.stop.resetsAt, $0.id.turn) < ($1.due ?? $1.stop.resetsAt, $1.id.turn) }) {
             var row = Row(
                 id: record.id, conversation: record.stop.conversation, title: record.stop.title,

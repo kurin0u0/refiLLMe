@@ -452,7 +452,8 @@ public struct Engine: Sendable {
     private mutating func skip(_ id: StopID, _ now: Date, _ effects: inout [Effect]) {
         guard let index = index(of: id) else { return }
         impatient.remove(id)
-        // One more attempt to take it back, but whatever comes of it, that is the end.
+        // One more attempt to take it back. When that fails too, it is only out of sight: until the message
+        // is accounted for, no other one may go to this conversation.
         if state.records[index].phase == .attention, state.records[index].reason == .mayStillRun {
             state.records[index].isDismissed = true
         }
@@ -643,14 +644,13 @@ public struct Engine: Sendable {
     /// A message that is no longer wanted could not be taken back.
     private mutating func mayStillRun(_ index: Int, _ now: Date, _ effects: inout [Effect]) {
         let record = state.records[index]
-        guard !record.isDismissed else { return finish(index, .skipped, now) }
         guard let newest = activeIndices(record.id.agent, record.stop.conversation).last, newest != index else {
             needsAttention(index, .mayStillRun, now, &effects)
             return
         }
         // The conversation has stopped again since. That stop must not get a message of its own
         // as long as this one may be out there, so the doubt moves on to it.
-        finish(index, .continuedByUser, now)
+        finish(index, record.isDismissed ? .skipped : .continuedByUser, now)
         state.records[newest].queueItem = record.queueItem
         needsAttention(newest, .mayStillRun, now, &effects)
     }
@@ -825,7 +825,7 @@ public struct Engine: Sendable {
     /// for longer than any log is looked at.
     private mutating func forgetOldRecords(_ now: Date) {
         let limit = timing.remember
-        state.records.removeAll { !$0.isActive && now.timeIntervalSince($0.since) > limit }
+        state.records.removeAll { !$0.isPending && now.timeIntervalSince($0.since) > limit }
         state.chains = state.chains.filter { now.timeIntervalSince($0.value.continuedAt) <= limit }
     }
 }

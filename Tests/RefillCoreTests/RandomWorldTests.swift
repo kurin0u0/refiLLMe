@@ -297,8 +297,6 @@ private struct World {
             case .withdraw(let item):
                 if isBroken {
                     later(.answer(number, .withdrawn(.failed("x"))), within: 5)
-                    // The user knows that it may still run, and has put it aside.
-                    if engine.record(id)?.isDismissed == true { loseSight(of: key) }
                     return
                 }
                 let index = conversations[key]?.queue.firstIndex { $0.stop != nil && (item == nil || $0.item == item) }

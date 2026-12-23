@@ -130,6 +130,14 @@ import Testing
         #expect(recent[0].status == status)
     }
 
+    @Test("What the user has put aside is out of the way")
+    func putAside() throws {
+        let content = try content([.sample("a", .attention, reason: .mayStillRun) { $0.isDismissed = true }])
+        #expect(content.icon == .idle)
+        #expect(content.attention.isEmpty)
+        #expect(content.recent.map(\.status) == ["Skipped"])
+    }
+
     @Test("The next one to continue comes first")
     func order() throws {
         let content = try content([.sample("late", .waiting, resetsIn: 9000), .sample("soon", .waiting, resetsIn: 600), .sample("now", .queued)])

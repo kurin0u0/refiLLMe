@@ -116,7 +116,7 @@ public actor Runner {
             try? await Task.sleep(for: .milliseconds(50))
         }
         return isSaved && engine.isSettled && !engine.state.records.contains {
-            $0.phase == .queued || ($0.phase == .attention && $0.reason == .mayStillRun)
+            $0.isPending && ($0.phase == .queued || ($0.phase == .attention && $0.reason == .mayStillRun))
         }
     }
 

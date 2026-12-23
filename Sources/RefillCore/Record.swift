@@ -64,7 +64,7 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     /// Questions in a row that could not be answered although the Mac was online.
     public var failedAsks = 0
     public var cancellation: Cancellation?
-    /// The user has been told that the message may still run, and does not want to hear of it any more.
+    /// The user has been told that the message may still run, and has put it aside. It still counts until then.
     public var isDismissed = false
     /// The newest turn since the stop, seen while a message of ours may still be out.
     public var newTurn: NewTurn?
@@ -100,6 +100,9 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var isActive: Bool { phase != .done }
+
+    /// Something for the user to see or to wait for.
+    public var isPending: Bool { isActive && !isDismissed }
 
     /// A message that is on its way has to come back.
     var isUnwanted: Bool { cancellation != nil || newTurn != nil }
@@ -142,6 +145,6 @@ public struct State: Codable, Equatable, Sendable {
 
     /// The last finished ones for the list, newest first.
     public func recent(_ count: Int = 20) -> [Record] {
-        Array(records.filter { !$0.isActive }.sorted { $0.since > $1.since }.prefix(count))
+        Array(records.filter { !$0.isPending }.sorted { $0.since > $1.since }.prefix(count))
     }
 }
