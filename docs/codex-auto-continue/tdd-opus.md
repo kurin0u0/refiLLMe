@@ -19,8 +19,8 @@
 | E1 | 正常走完：停下、等待、额度恢复、没有新回合、发送、看到新回合 |
 | E2 | 到点没恢复，按新的时间再等 |
 | E3 | 5 小时额度恢复、周额度用完：改成只提醒 |
-| E4 | 额度查不到：1 分钟再问；断网不算进 20 分钟；联网满 20 分钟就要处理，全程没有发送 |
-| E5 | 发送前发现用户已经继续 |
+| E4 | 额度或者对话查不到：1 分钟再问；断网不算进 20 分钟；联网满 20 分钟就要处理，全程没有发送 |
+| E5 | 发送前发现用户已经继续；暂停之前问的，回答晚到了不算 |
 | E6 | 命令没能启动：5 分钟一次，最多 5 次 |
 | E7 | 命令报错：队列里有就当已排队；没有才重试；核对不了就要处理 |
 | E8 | 超时：队列里有就接着走；没有也不重试 |
@@ -77,6 +77,6 @@
 | 单 | 测了什么 | 结果 |
 | --- | --- | --- |
 | 2 | 空 App 在 GitHub 的 Mac（macOS 15，Intel）上编译、打包、打开。请求通知，登记和取消开机自启 | 编译、打包、打开、登记和取消开机自启都成功，不需要苹果签名。请求通知没有报错，但 8 秒内没等到结果，截图里也没看到询问，要在 Owner 的 Mac 上确认。一个安装包同时支持 Apple 芯片和 Intel |
-| 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 77 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |
-| 4 | `Tests/CodexAgentTests/LogReaderTests.swift`（L1 到 L11），样本由 `FakeSessions.swift` 现编 | 31 个测试通过。另外用真的 Codex 0.180.0 接假额度写出来的日志核对：6 次额度中断全部认出，其中 1 次只有子任务停下，算在主对话里 |
+| 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 80 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏五处，测试都发现了 |
+| 4 | `Tests/CodexAgentTests/LogReaderTests.swift`（L1 到 L11），样本由 `FakeSessions.swift` 现编 | 33 个测试通过。另外用真的 Codex 0.180.0 接假额度写出来的日志核对：6 次额度中断全部认出，其中 1 次只有子任务停下，算在主对话里 |
 | 5 | `Tests/CodexAgentTests/ConnectorTests.swift`（Q1 到 Q3，用假的 `codex` 脚本）、`tools/codex-lab/`（X1 到 X8，用真的 Codex 0.180.0） | 全部通过。端到端 14 种情况，每次中断最多一条消息；发送途中杀掉程序、命令报错但消息已经进队列，都没有重复。中断后不到 1 秒出现在列表里 |

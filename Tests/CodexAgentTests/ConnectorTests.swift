@@ -32,6 +32,27 @@ private final class FakeCodex: Sendable {
             """
         try Data(script.utf8).write(to: URL(fileURLWithPath: folder + "/codex"))
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder + "/codex")
+        try waitUntilItRuns()
+    }
+
+    /// Linux refuses to run a file that anybody still has open for writing. A command that another test starts
+    /// at this very moment can hold on to ours for a blink. Once it has run, nothing can get in the way any more.
+    private func waitUntilItRuns() throws {
+        var attempts = 0
+        while true {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: command.path)
+            process.arguments = ["--version"]
+            process.standardOutput = FileHandle.nullDevice
+            do {
+                try process.run()
+                return process.waitUntilExit()
+            } catch {
+                attempts += 1
+                if attempts == 100 { throw error }
+                usleep(10_000)
+            }
+        }
     }
 
     deinit { try? FileManager.default.removeItem(atPath: folder) }
@@ -211,7 +232,8 @@ struct QuestionTests {
         #expect(fake.requests.first?.contains(#""experimentalApi":true"#) == true)
 
         let others = try FakeCodex(answers: [("thread/queue/list", #"{"id":2,"result":{"data":[\#(Self.entry("q1", "hello [refiLLMe]"))]}}"#)])
-        #expect(await others.connector().findQueued(in: "c-1") == .missing)
+        let answer = await others.connector().findQueued(in: "c-1")
+        #expect(answer == .missing)
         let refusing = try FakeCodex(answers: [("thread/queue/list", #"{"id":2,"error":{"code":-32601,"message":"unknown method"}}"#)])
         #expect(await refusing.connector().findQueued(in: "c-1") == .unreadable("refused (-32601): unknown method"))
     }

@@ -146,6 +146,46 @@ struct OneConversationTests {
         #expect(reader.stops.map(\.access) == [.full, .unreadable])
     }
 
+    @Test("L9: a turn that does not say what it may do is unreadable, whatever the one before said", arguments: [
+        [], [L.context("t1", at: 31)],
+    ], [false, true])
+    func accessOfAnotherTurn(extra: [String], isAppended: Bool) throws {
+        let fake = try FakeSessions()
+        let before = [L.meta("a"), L.started("t1", at: 10), L.context("t1", at: 10), L.completed("t1", at: 20)]
+        let after = [L.started("t2", at: 30)] + extra + [L.tokens(at: 59), L.outOfQuota("t2", at: 60)]
+        var reader = fake.reader()
+        if isAppended {
+            try fake.write("a", before)
+            _ = reader.scan(now: later)
+            try fake.append("a", after)
+        } else {
+            try fake.write("a", before + after)
+        }
+        _ = reader.scan(now: later)
+        #expect(reader.stops.map(\.access) == [.unreadable])
+    }
+
+    @Test("L9: the newest word of the same turn counts, also from a version that does not name the turn", arguments: [false, true])
+    func accessWithinTheTurn(isAppended: Bool) throws {
+        let fake = try FakeSessions()
+        let unnamed = L.context("t2", at: 40).replacingOccurrences(of: #""turn_id":"t2","#, with: "")
+        let before = [L.meta("a"), L.started("t1", at: 10), L.context("t1", at: 10, sandbox: "danger-full-access")]
+        let after = [L.outOfQuota("t1", at: 20)]
+        var reader = fake.reader()
+        try fake.write("a", isAppended ? before : before + after)
+        _ = reader.scan(now: later)
+        if isAppended { try fake.append("a", after); _ = reader.scan(now: later) }
+        #expect(reader.stops.map(\.access) == [.full])
+
+        try fake.append("a", [L.started("t2", at: 30), L.context("t2", at: 30, sandbox: "danger-full-access"), unnamed,
+                              L.outOfQuota("t2", at: 60)])
+        _ = reader.scan(now: later)
+        #expect(reader.stops.map(\.access) == [.limited])
+        var fresh = fake.reader()
+        _ = fresh.scan(now: later)
+        #expect(fresh.stops.map(\.access) == [.limited])
+    }
+
     @Test("L10: where a conversation was started")
     func origins() throws {
         let origins: [(String, String, String?, SessionHead.Origin)] = [
