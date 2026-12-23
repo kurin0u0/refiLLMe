@@ -16,3 +16,4 @@
 - 新增：中英文 README、[PRD](docs/01-requirements/prd-opus.md)（12 个 User Story 和验收标准）、MIT 许可证和示意图
 - 变更：PRD 和 README 写进 12 月 23 日在 Mac 上的实测结果，新增 AC 3.8（#1）
 - 新增：从 [CharADEs](https://github.com/kurin0u0/CharADEs) 搬来的[多 Agent 协作流程](docs/00-workflow/collaboration-process-opus.md)、[参与开发](CONTRIBUTING.md)、PR 和 Issue 模板，给所有人用的额度中断反馈表，CI 的 `repo-hygiene` 检查（#2）
+- 新增：[Codex 自动继续的技术方案](docs/02-design/backend/codex-auto-continue-proposal-opus.md)（#3，节点 codex-auto-continue）

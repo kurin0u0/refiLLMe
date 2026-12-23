@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [00-workflow](00-workflow/) | 协作流程 | 角色分工、每张单的流程、发布审批，Agent 分支、提交、PR 规则 |
 | [01-requirements](01-requirements/) | 需求与规划 | PRD、User Story 和验收标准；数据报告放 `data-reports/` |
-| `02-design` | 方案设计 | 各方向的设计提案、合成方案与设计稿；按 `frontend/`、`backend/` 等方向分 |
+| [02-design](02-design/) | 方案设计 | 各方向的设计提案、合成方案与设计稿；按 `frontend/`、`backend/` 等方向分 |
 | `03-specs` | 规范与契约 | 已定稿、可据以实现和验收的规范；按 `frontend/`、`api/`、`data/` 分 |
 | `04-reviews` | 评审 | 代码与方案的同行评审记录 |
 | `05-delivery` | 开发、交付与部署 | 本地开发、CI/CD、发布要求；发布报告放 `releases/` |
@@ -24,6 +24,10 @@
 ## 01 需求与规划
 
 - [PRD（Opus）](01-requirements/prd-opus.md)：目标、不做的事、12 个 User Story 和 62 条验收标准、12 月 23 日的实测结果、开发顺序、同类工具
+
+## 02 方案设计
+
+- [Codex 自动继续：技术方案（Opus）](02-design/backend/codex-auto-continue-proposal-opus.md)：结构、一次中断从头到尾、怎么保证不重复发、分几张单
 
 ## 新文档放哪里
 
