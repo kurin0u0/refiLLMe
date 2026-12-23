@@ -28,10 +28,15 @@ final class Notifier: NSObject {
             )
         }))
         do {
-            _ = try await center.requestAuthorization(options: [.alert, .sound])
+            try await Self.askForPermission()
         } catch {
             isTurnedAway = true
         }
+    }
+
+    /// Waits until the user has answered, the first time.
+    private nonisolated static func askForPermission() async throws {
+        _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
     func show(_ text: NoticeText, about stop: QuotaStop) {
