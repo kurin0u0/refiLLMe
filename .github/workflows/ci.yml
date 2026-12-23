@@ -72,6 +72,12 @@ jobs:
           wait
           cat build/probe.json
 
+      # AI reviewers can read this log but not download the files below.
+      - name: Print the picture as base64
+        run: |
+          sips -Z 1400 -s format jpeg -s formatOptions 60 build/probe.png --out "$RUNNER_TEMP/probe.jpg" > /dev/null
+          base64 -i "$RUNNER_TEMP/probe.jpg"
+
       - name: Keep the app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
