@@ -6,14 +6,37 @@ import UserNotifications
 enum DeveloperCommand {
     /// `--probe <file>`: tries notifications and the login item, then writes down what macOS allowed.
     case probe(output: URL)
+    /// `--gallery <file>`: draws the icon and the panel with made-up conversations into one picture.
+    case gallery(output: URL)
+    /// `--demo`: the real icon with the panel open, showing made-up conversations for half a minute.
+    case demo
 
     init?(arguments: [String]) {
-        guard let flag = arguments.firstIndex(of: "--probe"), arguments.indices.contains(flag + 1) else { return nil }
-        self = .probe(output: URL(fileURLWithPath: arguments[flag + 1]))
+        func file(after flag: String) -> URL? {
+            guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
+            return URL(fileURLWithPath: arguments[index + 1])
+        }
+        if let output = file(after: "--probe") {
+            self = .probe(output: output)
+        } else if let output = file(after: "--gallery") {
+            self = .gallery(output: output)
+        } else if arguments.contains("--demo") {
+            self = .demo
+        } else {
+            return nil
+        }
     }
 
+    @MainActor
     func run() async {
         switch self {
+        case .gallery(let output):
+            await Gallery.draw(to: output)
+        case .demo:
+            let item = StatusItem(model: AppModel(texts: .current, snapshot: Gallery.busy(in: Bundle.main.preferredLocalizations.first ?? "en")))
+            try? await Task.sleep(for: .seconds(1))
+            item.toggle()
+            try? await Task.sleep(for: .seconds(30))
         case .probe(let output):
             var report = ["bundle": Bundle.main.bundleIdentifier ?? "none"]
             report["language"] = Bundle.main.preferredLocalizations.first

@@ -452,6 +452,10 @@ public struct Engine: Sendable {
     private mutating func skip(_ id: StopID, _ now: Date, _ effects: inout [Effect]) {
         guard let index = index(of: id) else { return }
         impatient.remove(id)
+        // One more attempt to take it back, but whatever comes of it, that is the end.
+        if state.records[index].phase == .attention, state.records[index].reason == .mayStillRun {
+            state.records[index].isDismissed = true
+        }
         cancel(index, as: .skipped, now, &effects)
     }
 
@@ -622,6 +626,8 @@ public struct Engine: Sendable {
     private mutating func needsAttention(_ index: Int, _ reason: Reason, _ now: Date, _ effects: inout [Effect]) {
         impatient.remove(state.records[index].id)
         enter(.attention, index, now, due: nil)
+        // Every pause tries to take a stuck message back. No need to say each time that it did not work.
+        guard state.records[index].reason != reason else { return }
         state.records[index].reason = reason
         notify(.needsAttention(reason), state.records[index].stop, &effects)
     }
@@ -637,6 +643,7 @@ public struct Engine: Sendable {
     /// A message that is no longer wanted could not be taken back.
     private mutating func mayStillRun(_ index: Int, _ now: Date, _ effects: inout [Effect]) {
         let record = state.records[index]
+        guard !record.isDismissed else { return finish(index, .skipped, now) }
         guard let newest = activeIndices(record.id.agent, record.stop.conversation).last, newest != index else {
             needsAttention(index, .mayStillRun, now, &effects)
             return

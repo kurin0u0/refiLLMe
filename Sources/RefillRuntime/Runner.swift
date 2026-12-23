@@ -11,6 +11,17 @@ public actor Runner {
         public var isWaiting: Bool
         /// False when the last change could not be written to disk. Tried again until it works.
         public var isSaved: Bool
+
+        public init(
+            state: State = State(), settings: Settings = Settings(), holds: [Agent: Hold] = [:], isWaiting: Bool = false,
+            isSaved: Bool = true
+        ) {
+            self.state = state
+            self.settings = settings
+            self.holds = holds
+            self.isWaiting = isWaiting
+            self.isSaved = isSaved
+        }
     }
 
     public struct Hooks: Sendable {

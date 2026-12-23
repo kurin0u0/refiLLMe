@@ -1,1 +1,96 @@
-"menu.quit" = "退出 refiLLMe";
+/* 花括号里的词会换成真的内容，不要翻译，也不要删。 */
+
+/* 面板的几块 */
+"section.attention" = "需要处理";
+"section.waiting" = "等待中";
+"section.reminders" = "不会自动继续";
+"section.recent" = "最近";
+"empty.title" = "没有对话在等";
+"empty.text" = "Codex 的对话因为额度停下时，会自动出现在这里。";
+
+/* 按钮 */
+"button.pauseAll" = "全部暂停";
+"button.resume" = "恢复";
+"button.skip" = "这次不续";
+"button.continueNow" = "马上继续";
+"button.continueAfterReset" = "重置后继续";
+"button.dismiss" = "不用管了";
+"button.open" = "打开对话";
+"button.quit" = "退出";
+"hint.open" = "打开这个对话";
+"hint.continueNow" = "先看有没有发过、额度回来没有，再发";
+"hint.skip" = "只管这一次，下次照常自动继续";
+
+/* 一个对话 */
+"row.agentAndLimit" = "{agent}，{limit}";
+"limit.fiveHour" = "5 小时额度";
+"limit.weekly" = "周额度";
+"tag.fullAccess" = "完全访问";
+"status.continues" = "{time} 继续";
+"status.continuesAbout" = "约 {time} 继续";
+"status.resets" = "{time} 重置";
+"status.resetsAbout" = "约 {time} 重置";
+"status.hasReset" = "已经重置";
+"status.nextInLine" = "排队中";
+"status.asking" = "正在确认额度";
+"status.sending" = "正在继续";
+"status.queued" = "已排队，等开工";
+"status.withdrawing" = "正在撤回";
+"status.paused" = "已暂停";
+"status.offline" = "等网络恢复";
+"status.lid" = "等开盖或插电";
+"status.blocked" = "先不发送";
+"note.left" = "还有 {left}";
+"note.estimate" = "估计时间";
+"note.retryAsking" = "暂时查不到，{left}后再问";
+"note.retrySending" = "没发出去，{left}后再试";
+
+/* 多久 */
+"time.daysHours" = "{days} 天 {hours} 小时";
+"time.hoursMinutes" = "{hours} 小时 {minutes} 分";
+"time.hours" = "{hours} 小时";
+"time.minutes" = "{minutes} 分钟";
+
+/* 原因。也会放进通知里，所以句末不加标点。 */
+"reason.stoppedBeforeSetup" = "装 refiLLMe 之前就停下了";
+"reason.unknownOrigin" = "看不出是哪个程序建的对话";
+"reason.weekly" = "周额度用完了";
+"reason.accessUnreadable" = "读不出这个对话的权限";
+"reason.fullAccess" = "这个对话有完全访问权限";
+"reason.tooManyInARow" = "已经连续自动继续 {count} 次";
+"reason.turnedAway" = "刚继续就又停在额度上，连续 {count} 次";
+"reason.quotaUnreadable" = "一直查不到额度";
+"reason.conversationUnreadable" = "一直查不到这个对话的情况";
+"reason.sendFailed" = "试了 {count} 次都没发出去";
+"reason.unclear" = "不确定消息发出去没有，所以没有再发";
+"reason.queuedNotStarted" = "已排队，等你打开对话";
+"reason.mayStillRun" = "消息没能撤回，可能还会执行";
+
+/* 结果 */
+"outcome.continued" = "{time} 已自动继续";
+"outcome.continuedTooLate" = "{time} 已继续，没来得及停下";
+"outcome.continuedByUser" = "你自己继续了";
+"outcome.skipped" = "已跳过";
+"outcome.tooLate" = "重置太久，没有继续";
+"outcome.reminded" = "只提醒过";
+
+/* 列表上面的提示 */
+"banner.paused" = "已全部暂停，不会发任何消息。";
+"banner.notSaved" = "列表存不进硬盘，先不发消息。看看硬盘是不是满了。";
+"banner.offline" = "没有网络，连上以后接着来。";
+"banner.lid" = "合着盖子又没插电，先不发消息。";
+
+/* 图标，念给用旁白的人听 */
+"icon.idle" = "refiLLMe，没有对话在等";
+"icon.waiting" = "refiLLMe，{count} 个对话在等";
+"icon.attention" = "refiLLMe，需要处理";
+
+/* 通知。标题是对话名，副标题是 Codex。 */
+"notice.waiting" = "{limit}用完了，{time} 自动继续。";
+"notice.waitingAbout" = "{limit}用完了，大约 {time} 自动继续。";
+"notice.reminding" = "{limit}用完了，{time} 重置。不会自动继续。";
+"notice.remindingReason" = "{limit}用完了，{time} 重置。{reason}，不会自动继续。";
+"notice.continued" = "额度回来了，已经自动继续。";
+"notice.attention" = "要你看一下：{reason}。";
+"notice.tooLate" = "重置已经超过 {hours} 小时，没有自动继续。";
+"notice.stillExhausted" = "额度还没回来，还要等 {left}。";

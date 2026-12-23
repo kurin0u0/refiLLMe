@@ -64,6 +64,8 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     /// Questions in a row that could not be answered although the Mac was online.
     public var failedAsks = 0
     public var cancellation: Cancellation?
+    /// The user has been told that the message may still run, and does not want to hear of it any more.
+    public var isDismissed = false
     /// The newest turn since the stop, seen while a message of ours may still be out.
     public var newTurn: NewTurn?
 

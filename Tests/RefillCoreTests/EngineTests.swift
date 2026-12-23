@@ -464,6 +464,22 @@ private let t2 = StopID.turn("t2")
         #expect(bench.notices.last == .needsAttention(.mayStillRun))
     }
 
+    @Test("E11: once told that it may still run, the user is not told again and can put it aside")
+    func dismissed() {
+        var bench = queued()
+        bench.on(.setPaused(true))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        #expect(bench.notices.last == .needsAttention(.mayStillRun))
+        bench.on(.setPaused(false))
+        bench.on(.setPaused(true))
+        #expect(bench.on(.withdrawn(t1, .failed("no such method"))) == [])
+        #expect(bench.reason(t1) == .mayStillRun)
+
+        #expect(bench.on(.skip(t1)) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        #expect(bench.on(.withdrawn(t1, .failed("no such method"))) == [])
+        #expect(bench.outcome(t1) == .skipped)
+    }
+
     @Test("E11: already taken by the agent: its turn follows, or the user is told")
     func alreadyGone() {
         var bench = queued()
