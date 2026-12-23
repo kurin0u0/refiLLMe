@@ -91,6 +91,16 @@ public struct Texts: Sendable {
         case bannerChoose = "button.choose"
         case bannerSetUp = "button.setUp"
 
+        // Before quitting
+        case quitTitle = "quit.title"
+        case quitText = "quit.text"
+        case quitMessageTitle = "quit.messageTitle"
+        case quitMessageText = "quit.messageText"
+        case quitUnsavedTitle = "quit.unsavedTitle"
+        case quitUnsavedText = "quit.unsavedText"
+        case quitAnyway = "button.quitAnyway"
+        case cancel = "button.cancel"
+
         // The icon, for VoiceOver
         case iconIdle = "icon.idle"
         case iconWaiting = "icon.waiting"

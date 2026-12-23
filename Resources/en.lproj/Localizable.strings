@@ -87,6 +87,16 @@
 "button.choose" = "Choose";
 "button.setUp" = "Set Up";
 
+/* Before quitting */
+"quit.title" = "Quit while conversations are waiting?";
+"quit.text" = "While refiLLMe is closed, nothing continues after a reset. It picks up the list again the next time you open it.";
+"quit.messageTitle" = "A message could not be taken back";
+"quit.messageText" = "It may still be queued in Codex and run after you quit.";
+"quit.unsavedTitle" = "The list could not be saved";
+"quit.unsavedText" = "If you quit now, the latest changes are lost. Is the disk full?";
+"button.quitAnyway" = "Quit Anyway";
+"button.cancel" = "Cancel";
+
 /* The icon, for VoiceOver */
 "icon.idle" = "refiLLMe, nothing is waiting";
 "icon.waiting" = "refiLLMe, waiting: {count}";

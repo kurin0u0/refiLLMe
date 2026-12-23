@@ -68,8 +68,8 @@ struct RunCommand {
         let following = Task { await connector.follow() }
         Self.print(["running": true])
         for await _ in signals { break }
-        let isClean = await runner.prepareToQuit(within: .seconds(20))
-        Self.print(["quit": isClean])
+        let leftover = await runner.prepareToQuit(within: .seconds(20))
+        Self.print(["quit": leftover == nil])
         following.cancel()
         await runner.stop()
     }

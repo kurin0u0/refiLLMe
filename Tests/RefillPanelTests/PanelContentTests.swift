@@ -211,3 +211,18 @@ import Testing
         #expect(text.body == "Other also continues Codex. Nothing is sent until you choose one.")
     }
 }
+
+@Suite struct QuitQuestionTests {
+    @Test("7.5: asks before quitting only while a conversation waits", arguments: Language.allCases)
+    func asks(language: Language) throws {
+        let texts = language.texts
+        #expect(QuitQuestion(snapshot([]), texts: texts) == nil)
+        #expect(QuitQuestion(snapshot([.sample("a", .remindOnly, reason: .weekly), .sample("b", .attention, reason: .unclear)]), texts: texts) == nil)
+        for phase in [Phase.waiting, .checking, .queued] {
+            let question = try #require(QuitQuestion(snapshot([.sample("a", phase)]), texts: texts))
+            #expect(question.quit == texts(.quit))
+        }
+        #expect(QuitQuestion(snapshot([.sample("a", .waiting)], hold: .paused), texts: texts) != nil)
+        #expect(QuitQuestion(.message, texts: texts) != QuitQuestion(.unsavedList, texts: texts))
+    }
+}

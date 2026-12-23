@@ -96,7 +96,8 @@ private struct World {
     mutating func calmDown() {
         isCalm = true
         feed(.setPaused(false))
-        feed(.surroundings(Surroundings()))
+        engine.surroundings = Surroundings()
+        feed(.blocked(.codex, nil))
         for key in conversations.keys { conversations[key]?.isLoaded = true }
         for _ in 0..<80 {
             pass(3600)
@@ -172,13 +173,13 @@ private struct World {
         new.isOnline = chance(70)
         new.isOnPower = chance(70)
         new.isLidClosed = chance(30)
-        if chance(15) { new.blocked[.codex] = .otherTool("x") }
-        feed(.surroundings(new))
+        engine.surroundings = new
+        feed(.blocked(.codex, chance(15) ? .otherTool("x") : nil))
     }
 
     /// The app quits or crashes. Whatever was on its way back is lost.
     mutating func restart() {
-        if chance(50) { feed(.prepareToQuit) }
+        if chance(50) { feed(.setQuitting(true)) }
         pending = pending.compactMap { coming in
             switch coming.what {
             case .event(.stopped): coming
@@ -193,7 +194,7 @@ private struct World {
         } catch {
             problems.append("state does not survive saving: \(error)")
         }
-        engine = Engine(state: state, settings: engine.settings, surroundings: engine.surroundings)
+        engine = Engine(state: state, settings: engine.settings, surroundings: engine.surroundings, blocks: engine.blocks)
         feed(.launched)
         // The log scan at launch reports the newest turn of every conversation again.
         for (key, conversation) in conversations.sorted(by: { $0.key < $1.key }) {

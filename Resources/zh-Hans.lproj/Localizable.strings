@@ -87,6 +87,16 @@
 "button.choose" = "去选";
 "button.setUp" = "去设置";
 
+/* 退出之前 */
+"quit.title" = "还有对话在等，要退出吗？";
+"quit.text" = "退出以后，额度重置了也不会自动继续。下次打开 refiLLMe，再接着等。";
+"quit.messageTitle" = "有一条消息没能撤回";
+"quit.messageText" = "它可能还排在 Codex 里，退出以后照样会执行。";
+"quit.unsavedTitle" = "列表没能存进硬盘";
+"quit.unsavedText" = "现在退出，刚才的变化就没了。看看硬盘是不是满了。";
+"button.quitAnyway" = "仍然退出";
+"button.cancel" = "取消";
+
 /* 图标，念给用旁白的人听 */
 "icon.idle" = "refiLLMe，没有对话在等";
 "icon.waiting" = "refiLLMe，{count} 个对话在等";

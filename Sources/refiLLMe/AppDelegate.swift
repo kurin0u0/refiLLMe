@@ -40,6 +40,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model else { return .terminateNow }
+        // When the user logs out or shuts down, macOS does not wait for long, and they know what they are doing.
+        let isEndOfSession = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+        if !isEndOfSession, let question = QuitQuestion(model.snapshot, texts: model.texts), !ask(question) { return .terminateCancel }
+        Task {
+            let leftover = await model.prepareToQuit(within: .seconds(isEndOfSession ? 5 : 20))
+            let quits = isEndOfSession || leftover.map { ask(QuitQuestion($0, texts: model.texts)) } ?? true
+            if !quits { model.send(.setQuitting(false)) }
+            sender.reply(toApplicationShouldTerminate: quits)
+        }
+        return .terminateLater
+    }
+
+    private func ask(_ question: QuitQuestion) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = question.title
+        alert.informativeText = question.text
+        alert.addButton(withTitle: question.quit)
+        alert.addButton(withTitle: question.stay)
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     /// Back from System Settings or Terminal, where something may have changed.
     func applicationDidBecomeActive(_ notification: Notification) {
         guard let model, setup?.isVisible == true || settings?.isVisible == true else { return }

@@ -260,7 +260,7 @@ private extension Hold {
         }
     }
 
-    var block: Surroundings.Block? {
+    var block: Block? {
         if case .blocked(let block) = self { block } else { nil }
     }
 }
@@ -275,7 +275,7 @@ extension Texts {
     }
 
     /// Why nothing is sent to an agent.
-    func explanation(_ block: Surroundings.Block, _ agent: Agent) -> String {
+    func explanation(_ block: Block, _ agent: Agent) -> String {
         let name = name(agent)
         return switch block {
         case .otherTool(let tool): self(.bannerRival, ["tool": tool, "agent": name])

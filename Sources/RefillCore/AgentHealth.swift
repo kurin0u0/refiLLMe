@@ -45,7 +45,7 @@ public struct AgentHealth: Equatable, Sendable {
     }
 
     /// Why nothing may be sent to this agent now. To one that is left to another tool, nothing is sent anyway.
-    public func block(_ agent: Agent, _ settings: Settings) -> Surroundings.Block? {
+    public func block(_ agent: Agent, _ settings: Settings) -> Block? {
         guard !settings.unmanaged.contains(agent) else { return nil }
         if let tool = undecidedTools(agent, settings).first { return .otherTool(tool.name) }
         return switch status {

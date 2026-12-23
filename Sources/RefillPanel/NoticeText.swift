@@ -39,7 +39,7 @@ public struct NoticeText: Equatable, Sendable {
     }
 
     /// Nothing can be sent to this agent any more until the user does something about it.
-    public init(_ block: Surroundings.Block, _ agent: Agent, texts: Texts) {
+    public init(_ block: Block, _ agent: Agent, texts: Texts) {
         title = texts.name(agent)
         subtitle = ""
         body = texts.explanation(block, agent)

@@ -150,12 +150,13 @@ class App:
 
 
 class Lab:
-    def __init__(self, codex, refillctl):
+    def __init__(self, codex, refillctl=None, state=None):
         self.codex, self.refillctl = codex, refillctl
         self.folder = tempfile.TemporaryDirectory(prefix="codex-lab-")
-        self.home, self.work, self.state = (self.path(name) for name in ("home", "garden", "state"))
+        self.home, self.work = self.path("home"), self.path("garden")
+        self.state = state or self.path("state")
         for folder in (self.home, self.work, self.state):
-            os.mkdir(folder)
+            os.makedirs(folder, exist_ok=True)
         self.backend = Backend()
         self.environment = dict(os.environ, CODEX_HOME=self.home, NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
         self.write(os.path.join(self.home, "config.toml"), f'''

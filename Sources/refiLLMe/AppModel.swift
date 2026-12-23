@@ -23,7 +23,8 @@ final class AppModel {
     @ObservationIgnored private var runner: Runner?
     @ObservationIgnored private var lock: StoreLock?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
-    @ObservationIgnored private var surroundings = Surroundings()
+    @ObservationIgnored private var blocks: [Agent: Block] = [:]
+    @ObservationIgnored private var keepAwake: KeepAwake?
     @ObservationIgnored private let finder = CodexFinder(clientVersion: AppInfo.version) { await CodexApp.paths() }
     /// In the order in which they were pressed.
     @ObservationIgnored private let wishes = AsyncStream.makeStream(of: Event.self)
@@ -56,22 +57,26 @@ final class AppModel {
         // Streams, so that what comes first is also shown first.
         let (snapshots, changed) = AsyncStream.makeStream(of: Runner.Snapshot.self)
         let (notices, noticed) = AsyncStream.makeStream(of: Notice.self)
+        let sensors = MacSensors { [wishes] in wishes.continuation.yield(.tick) }
         let runner = Runner(
             contents: contents, store: store, connectors: [codex],
-            hooks: .init(message: { _ in message }, notify: { noticed.yield($0) }, changed: { changed.yield($0) })
+            hooks: .init(
+                surroundings: { sensors.surroundings }, message: { _ in message }, notify: { noticed.yield($0) }, changed: { changed.yield($0) }
+            )
         )
         self.runner = runner
-        snapshot = await runner.snapshot
+        keepAwake = KeepAwake()
+        show(await runner.snapshot)
         settings = snapshot.settings
 
         tasks = [
-            Task { [weak self] in for await snapshot in snapshots { self?.snapshot = snapshot } },
+            Task { [weak self] in for await snapshot in snapshots { self?.show(snapshot) } },
             Task { [weak self] in for await notice in notices { self?.show(notice) } },
             Task { await codex.follow() },
         ]
         // Another tool may be at work. Nothing is sent before that is known.
         await lookAround()
-        await runner.start(in: surroundings)
+        await runner.start(with: blocks)
         tasks.append(Task { [wishes] in for await wish in wishes.stream { await runner.handle(wish) } })
         tasks.append(Task { [weak self] in
             while !Task.isCancelled {
@@ -89,7 +94,7 @@ final class AppModel {
     func change(_ edit: (inout RefillCore.Settings) -> Void) {
         edit(&settings)
         send(.changeSettings(settings))
-        updateSurroundings()
+        updateBlocks()
     }
 
     func press(_ button: RowButton, _ id: StopID, _ conversation: String) {
@@ -123,6 +128,11 @@ final class AppModel {
         notifications = await notifier.permission()
     }
 
+    /// Says what would be left behind. Nothing continues any more, unless the user stays after all: `.setQuitting(false)`.
+    func prepareToQuit(within limit: Duration) async -> Runner.Leftover? {
+        await runner?.prepareToQuit(within: limit)
+    }
+
     // MARK: - The Mac
 
     /// Looks again at everything that can change while nobody tells us.
@@ -131,20 +141,27 @@ final class AppModel {
         isLookingAround = true
         health = [.codex: await finder.health(), .antigravity: AgentHealth(.notSupportedYet)]
         isLookingAround = false
-        updateSurroundings()
+        updateBlocks()
         loginItem = LoginItem.status
         notifications = await notifier.permission()
     }
 
-    private func updateSurroundings() {
-        let old = surroundings
-        for (agent, health) in health { surroundings.blocked[agent] = health.block(agent, settings) }
-        guard surroundings != old else { return }
-        send(.surroundings(surroundings))
-        guard settings.setUpAt != nil, settings.notifiesAttention else { return }
-        for (agent, block) in surroundings.blocked where block != .missing && old.blocked[agent] != block {
-            notifier.show(NoticeText(block, agent, texts: texts), about: nil)
+    private func updateBlocks() {
+        for (agent, health) in health {
+            let block = health.block(agent, settings)
+            guard block != blocks[agent] else { continue }
+            blocks[agent] = block
+            send(.blocked(agent, block))
+            if let block, block != .missing, settings.setUpAt != nil, settings.notifiesAttention {
+                notifier.show(NoticeText(block, agent, texts: texts), about: nil)
+            }
         }
+    }
+
+    private func show(_ new: Runner.Snapshot) {
+        snapshot = new
+        // On battery, sleeping is more important than being on time.
+        keepAwake?.isOn = new.needsAwake && new.isOnPower
     }
 
     private func show(_ notice: Notice) {

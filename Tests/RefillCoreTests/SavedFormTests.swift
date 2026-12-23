@@ -36,7 +36,7 @@ import Testing
         record.newTurn = NewTurn(id: "t2", startedAt: date, starter: .user)
         #expect(untouched(record, plain) == [])
 
-        let chain = Chain(startedTurn: "t2", continuedAt: date, inARow: 4, turnedAway: 2)
+        let chain = Chain(startedTurn: "t2", continuedAt: date, inARow: 4, turnedAway: 2, isRunning: true)
         #expect(untouched(chain, Chain(startedTurn: "", continuedAt: date + 1)) == [])
 
         var state = State()

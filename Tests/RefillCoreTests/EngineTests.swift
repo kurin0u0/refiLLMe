@@ -30,6 +30,7 @@ private let t2 = StopID.turn("t2")
         #expect(bench.outcome(t1) == .continued)
         #expect(bench.notices == [.waiting, .continued])
         #expect(bench.engine.state.chains["c1"]?.inARow == 1)
+        bench.on(.turnEnded(.codex, conversation: "c1", turn: "t2"))
         #expect(bench.engine.nextDue() == nil)
     }
 
@@ -109,12 +110,10 @@ private let t2 = StopID.turn("t2")
         bench.on(.stopped(.sample()))
         bench.wait(3660)
         bench.on(.quota(.codex, .unreadable("timeout")))
-        var offline = Surroundings()
-        offline.isOnline = false
-        bench.on(.surroundings(offline))
+        bench.on(Surroundings(isOnline: false))
         bench.wait(3600)
         #expect(bench.phase(t1) == .waiting)
-        bench.on(.surroundings(Surroundings()))
+        bench.on(Surroundings())
         #expect(bench.phase(t1) == .askingQuota)
         bench.on(.quota(.codex, .unreadable("timeout")))
         #expect(bench.phase(t1) == .waiting)
@@ -132,12 +131,9 @@ private let t2 = StopID.turn("t2")
         bench.on(.quota(.codex, .unreadable("timeout")))
         #expect(bench.phase(t1) == .waiting)
 
-        var closed = Surroundings()
-        closed.isOnPower = false
-        closed.isLidClosed = true
-        bench.on(.surroundings(closed))
+        bench.on(Surroundings(isOnPower: false, isLidClosed: true))
         bench.wait(7200)
-        bench.on(.surroundings(Surroundings()))
+        bench.on(Surroundings())
         bench.on(.quota(.codex, .unreadable("timeout")))
         #expect(bench.phase(t1) == .waiting)
         #expect(!bench.notices.contains(.needsAttention(.quotaUnreadable)))
@@ -394,13 +390,22 @@ private let t2 = StopID.turn("t2")
     @Test("E11: quitting takes it back too, and the next launch waits on")
     func quit() {
         var bench = queued()
-        #expect(bench.on(.prepareToQuit) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        #expect(bench.on(.setQuitting(true)) == [.withdraw(t1, conversation: "c1", item: "q1")])
         bench.on(.withdrawn(t1, .withdrawn))
         #expect(bench.engine.isSettled)
         #expect(bench.phase(t1) == .waiting)
         #expect(!bench.engine.state.isPaused)
         #expect(bench.on(.launched) == [])
         #expect(bench.on(.caughtUp(.codex)) == [.askQuota(.codex)])
+    }
+
+    @Test("E11: the user wants to quit and then stays, so everything goes on")
+    func stays() {
+        var bench = queued()
+        bench.on(.setQuitting(true))
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.wait(3600) == [])
+        #expect(bench.on(.setQuitting(false)) == [.askQuota(.codex)])
     }
 
     @Test("E11: the user continues by hand while ours is queued")
@@ -588,7 +593,7 @@ private let t2 = StopID.turn("t2")
         return bench
     }
 
-    @Test("E11: pause and quit also take back a message nobody has picked up", arguments: [Event.setPaused(true), .prepareToQuit])
+    @Test("E11: pause and quit also take back a message nobody has picked up", arguments: [Event.setPaused(true), .setQuitting(true)])
     func holdsStuckOnes(event: Event) {
         var bench = stuckInQueue(item: "q1")
         #expect(bench.on(event) == [.withdraw(t1, conversation: "c1", item: "q1")])
@@ -651,7 +656,7 @@ private let t2 = StopID.turn("t2")
         #expect(bench.sends(t1) == 1)
     }
 
-    @Test("E11: a pause or quitting while a skipped message is taken back leaves it skipped", arguments: [Event.setPaused(true), .prepareToQuit])
+    @Test("E11: a pause or quitting while a skipped message is taken back leaves it skipped", arguments: [Event.setPaused(true), .setQuitting(true)])
     func skipOutlivesHold(event: Event) {
         var bench = Bench()
         bench.on(.stopped(.sample()))
@@ -1041,23 +1046,27 @@ private let t2 = StopID.turn("t2")
 }
 
 @Suite struct HeldBack {
-    private static let holds: [(String, @Sendable (inout Surroundings) -> Void)] = [
-        ("offline", { $0.isOnline = false }),
-        ("lid closed on battery", { $0.isLidClosed = true; $0.isOnPower = false }),
-        ("another tool", { $0.blocked[.codex] = .otherTool("Other") }),
-        ("not compatible", { $0.blocked[.codex] = .incompatible }),
+    private static let obstacles: [(surroundings: Surroundings, block: Block?)] = [
+        (Surroundings(isOnline: false), nil),
+        (Surroundings(isOnPower: false, isLidClosed: true), nil),
+        (Surroundings(), .otherTool("Other")),
+        (Surroundings(), .incompatible),
     ]
+
+    private func meet(_ index: Int, _ bench: inout Bench) {
+        bench.engine.surroundings = Self.obstacles[index].surroundings
+        bench.on(.blocked(.codex, Self.obstacles[index].block))
+    }
 
     @Test("E16: held back, then the quota is asked first", arguments: 0..<4)
     func holds(index: Int) {
         var bench = Bench()
         bench.on(.stopped(.sample()))
-        var surroundings = Surroundings()
-        Self.holds[index].1(&surroundings)
-        bench.on(.surroundings(surroundings))
+        meet(index, &bench)
         #expect(bench.wait(7200) == [])
         #expect(bench.engine.nextDue() == nil)
-        #expect(bench.on(.surroundings(Surroundings())) == [.askQuota(.codex)])
+        bench.engine.surroundings = Surroundings()
+        #expect(bench.on(.blocked(.codex, nil)) == [.askQuota(.codex)])
     }
 
     @Test("E16: a hold that appears after asking still stops the send", arguments: 0..<4)
@@ -1066,9 +1075,7 @@ private let t2 = StopID.turn("t2")
         bench.on(.stopped(.sample()))
         bench.wait(3660)
         bench.on(.quota(.codex, .available))
-        var surroundings = Surroundings()
-        Self.holds[index].1(&surroundings)
-        bench.on(.surroundings(surroundings))
+        meet(index, &bench)
         #expect(bench.on(.movedOn(t1, .no)) == [])
         #expect(bench.sends(t1) == 0)
         #expect(bench.phase(t1) == .waiting)
@@ -1078,9 +1085,7 @@ private let t2 = StopID.turn("t2")
     func closedLidOnPower() {
         var bench = Bench()
         bench.on(.stopped(.sample()))
-        var surroundings = Surroundings()
-        surroundings.isLidClosed = true
-        bench.on(.surroundings(surroundings))
+        bench.on(Surroundings(isLidClosed: true))
         #expect(bench.wait(3660) == [.askQuota(.codex)])
     }
 
@@ -1088,11 +1093,9 @@ private let t2 = StopID.turn("t2")
     func tooLate() {
         var bench = Bench()
         bench.on(.stopped(.sample()))
-        var offline = Surroundings()
-        offline.isOnline = false
-        bench.on(.surroundings(offline))
+        bench.on(Surroundings(isOnline: false))
         bench.now += 3600 + 24 * 3600 + 1
-        let effects = bench.on(.surroundings(Surroundings()))
+        let effects = bench.on(Surroundings())
         #expect(effects == [.notify(Notice(.tooLate, .sample()))])
         #expect(bench.outcome(t1) == .tooLate)
     }
@@ -1102,6 +1105,87 @@ private let t2 = StopID.turn("t2")
         var bench = Bench()
         #expect(bench.on(.stopped(.sample(at: Bench.start - 40 * 3600))) == [])
         #expect(bench.engine.state.records.isEmpty)
+    }
+}
+
+@Suite struct StayingAwake {
+    /// Up to the turn that our message has started.
+    private func continued() -> Bench {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.wait(3660)
+        bench.on(.quota(.codex, .available))
+        bench.on(.movedOn(t1, .no))
+        bench.on(.sent(t1, .queued(item: "q1")))
+        bench.on(.turn("t2", at: bench.now + 5))
+        bench.on(.looked(t1, .missing))
+        return bench
+    }
+
+    @Test("9.4: awake while something waits, but not when nothing will come of it")
+    func waiting() {
+        var bench = Bench()
+        #expect(!bench.engine.needsAwake)
+        bench.on(.stopped(.sample("w1", in: "w", window: .weekly)))
+        #expect(!bench.engine.needsAwake)
+        bench.on(.stopped(.sample()))
+        #expect(bench.engine.needsAwake)
+        bench.on(.blocked(.codex, .otherTool("Other")))
+        #expect(!bench.engine.needsAwake)
+        bench.on(.blocked(.codex, nil))
+        bench.on(.setPaused(true))
+        #expect(!bench.engine.needsAwake)
+        bench.on(.setPaused(false))
+        // The network may come back at any moment.
+        bench.on(Surroundings(isOnline: false))
+        #expect(bench.engine.needsAwake)
+        bench.on(.skip(t1))
+        #expect(!bench.engine.needsAwake)
+    }
+
+    @Test("9.4: awake until the continued turn is over")
+    func working() {
+        var bench = continued()
+        #expect(bench.outcome(t1) == .continued)
+        #expect(bench.engine.needsAwake)
+        bench.on(.turnEnded(.codex, conversation: "c1", turn: "other"))
+        #expect(bench.engine.needsAwake)
+        bench.on(.turnEnded(.codex, conversation: "c1", turn: "t2"))
+        #expect(!bench.engine.needsAwake)
+        #expect(bench.engine.nextDue() == nil)
+    }
+
+    @Test("9.4: the turn is over before anybody knows that it was ours")
+    func overAlready() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.wait(3660)
+        bench.on(.quota(.codex, .available))
+        bench.on(.movedOn(t1, .no))
+        bench.on(.sent(t1, .queued(item: "q1")))
+        bench.on(.turn("t2", at: bench.now + 5))
+        bench.on(.turnEnded(.codex, conversation: "c1", turn: "t2"))
+        #expect(bench.engine.needsAwake)
+        bench.on(.looked(t1, .missing))
+        #expect(bench.outcome(t1) == .continued)
+        #expect(!bench.engine.needsAwake)
+    }
+
+    @Test("9.4: the next turn of the user is their own business")
+    func nextTurn() {
+        var bench = continued()
+        bench.on(.turn("t3", at: bench.now + 600, by: .user))
+        #expect(!bench.engine.needsAwake)
+    }
+
+    @Test("9.4: a turn that never ends does not keep the Mac awake for ever")
+    func neverEnds() {
+        var bench = continued()
+        bench.wait(5 * 3600)
+        #expect(bench.engine.needsAwake)
+        bench.wait(3600 + 10)
+        #expect(!bench.engine.needsAwake)
+        #expect(bench.engine.nextDue() == nil)
     }
 }
 
