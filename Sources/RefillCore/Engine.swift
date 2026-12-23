@@ -222,7 +222,8 @@ public struct Engine: Sendable {
             record.phase = .remindOnly
             record.reason = reason
             record.due = latest(for: stop)
-            notify(.onlyReminding(reason), stop, &effects)
+            // Those from before setup are in the list, but they are no news.
+            if reason != .stoppedBeforeSetup { notify(.onlyReminding(reason), stop, &effects) }
         case .attention(let reason):
             record.phase = .attention
             record.reason = reason
@@ -236,10 +237,17 @@ public struct Engine: Sendable {
     private mutating func update(_ index: Int, with stop: QuotaStop, _ now: Date) {
         guard [.waiting, .remindOnly].contains(state.records[index].phase) else { return }
         let old = state.records[index].stop
-        guard old != stop else { return }
+        guard old != stop, old.conversation == stop.conversation else { return }
         var merged = stop
         merged.stoppedAt = min(old.stoppedAt, stop.stoppedAt)
-        merged.resetsAt = max(old.resetsAt, stop.resetsAt)
+        // Codex may have told us more since the stop than the log knows. The later reset is the one that counts,
+        // together with the limit it belongs to. A worked out time never replaces a reported one.
+        let isOldBetter = old.resetIsEstimate == stop.resetIsEstimate ? old.resetsAt >= stop.resetsAt : stop.resetIsEstimate
+        if isOldBetter {
+            merged.window = old.window
+            merged.resetsAt = old.resetsAt
+            merged.resetIsEstimate = old.resetIsEstimate
+        }
         state.records[index].stop = merged
         if state.records[index].phase == .waiting, merged.resetsAt != old.resetsAt {
             state.records[index].due = afterReset(merged)
@@ -308,6 +316,7 @@ public struct Engine: Sendable {
             let becameWeekly = window == .weekly && state.records[index].stop.window != .weekly
             state.records[index].stop.window = window
             state.records[index].stop.resetsAt = resetsAt
+            state.records[index].stop.resetIsEstimate = false
             if impatient.remove(id) != nil {
                 effects.append(.notify(Notice(.stillExhausted, state.records[index].stop)))
             }

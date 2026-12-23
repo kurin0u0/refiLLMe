@@ -135,10 +135,10 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
     func timerFires() async throws {
         let runner = try runner()
         await runner.start()
+        let due = Date() + 0.5
         agent.report.yield(.stopped(stop(resetsIn: -59.5)))
-        #expect(await wait { await runner.snapshot.state.records.first != nil })
-        #expect(await agent.calls.isEmpty)
         #expect(await wait { await agent.calls.contains("send c1 go on") })
+        #expect(Date() >= due)
     }
 
     @Test("Takes a queued message back before quitting")

@@ -433,6 +433,54 @@ private let t2 = StopID.turn("t2")
 }
 
 @Suite struct UserWishes {
+    @Test("What Codex said about the reset is not undone by the log")
+    func liveAnswerWins() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.wait(3700)
+        bench.on(.quota(.codex, .exhausted(.weekly, resetsAt: Bench.start + 90000)))
+        #expect(bench.phase(.turn("t1")) == .remindOnly)
+
+        // The log only knows the five-hour limit, and tells it again after a rename.
+        var renamed = QuotaStop.sample()
+        renamed.title = "New name"
+        bench.on(.stopped(renamed))
+        let stop = bench.engine.record(.turn("t1"))?.stop
+        #expect(bench.phase(.turn("t1")) == .remindOnly)
+        #expect(stop?.title == "New name")
+        #expect(stop?.window == .weekly)
+        #expect(stop?.resetsAt == Bench.start + 90000)
+    }
+
+    @Test("A reported reset time replaces a worked out one, not the other way round")
+    func estimates() {
+        var bench = Bench()
+        var estimate = QuotaStop.sample(resetsIn: 5 * 3600)
+        estimate.resetIsEstimate = true
+        bench.on(.stopped(estimate))
+        bench.on(.stopped(.sample(resetsIn: 3600)))
+        #expect(bench.engine.record(.turn("t1"))?.due == Bench.start + 3660)
+        bench.on(.stopped(estimate))
+        #expect(bench.engine.record(.turn("t1"))?.due == Bench.start + 3660)
+        #expect(bench.engine.record(.turn("t1"))?.stop.resetIsEstimate == false)
+    }
+
+    @Test("The same turn in another conversation is a copy and changes nothing")
+    func copyOfAStop() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        let effects = bench.on(.stopped(.sample(in: "c2")))
+        #expect(effects.isEmpty)
+        #expect(bench.engine.state.records.map(\.stop.conversation) == ["c1"])
+    }
+
+    @Test("Stops from before setup are listed without a notification")
+    func beforeSetup() {
+        var bench = Bench { $0.firstLaunch = Bench.start + 10 }
+        #expect(bench.on(.stopped(.sample())).isEmpty)
+        #expect(bench.reason(.turn("t1")) == .stoppedBeforeSetup)
+    }
+
     @Test("7.1: skipping covers only this one stop")
     func skipOnce() {
         var bench = Bench()
