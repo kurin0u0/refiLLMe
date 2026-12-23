@@ -19,3 +19,4 @@
 - 新增：[Codex 自动继续的技术方案](docs/02-design/backend/codex-auto-continue-proposal-opus.md)和[节点文档](docs/codex-auto-continue/spec-opus.md)：规格、验收表、测试清单、设计、接口、三条技术决策（#3，节点 codex-auto-continue）
 - 新增：App 骨架：Swift Package、打包脚本、中英文文案文件，CI 里编译、测试、打包，并在 GitHub 的 Mac 机器上试通知和开机自启（#4，节点 codex-auto-continue）
 - 新增：等待列表、规则和账本：`RefillCore` 决定等、发、只提醒还是停下，`RefillRuntime` 先存盘再动手（#5，节点 codex-auto-continue）
+- 新增：读 Codex 的日志：认出额度中断，把子任务归到主对话，算重置时间，读权限；开发用的 `refillctl scan`（#6，节点 codex-auto-continue）

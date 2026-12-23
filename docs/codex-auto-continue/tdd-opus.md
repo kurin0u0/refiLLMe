@@ -77,3 +77,4 @@
 | --- | --- | --- |
 | 2 | 空 App 在 GitHub 的 Mac（macOS 15，Intel）上编译、打包、打开。请求通知，登记和取消开机自启 | 编译、打包、打开、登记和取消开机自启都成功，不需要苹果签名。请求通知没有报错，但 8 秒内没等到结果，截图里也没看到询问，要在 Owner 的 Mac 上确认。一个安装包同时支持 Apple 芯片和 Intel |
 | 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 71 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |
+| 4 | `Tests/CodexAgentTests/LogReaderTests.swift`（L1 到 L11），样本由 `FakeSessions.swift` 现编 | 31 个测试通过。另外用真的 Codex 0.180.0 接假额度写出来的日志核对：6 次额度中断全部认出，其中 1 次只有子任务停下，算在主对话里 |

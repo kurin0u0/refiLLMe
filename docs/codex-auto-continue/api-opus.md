@@ -31,7 +31,7 @@ App 没有对外的接口，`docs/03-specs/api/` 这次不建。这里写三样�
 
 `account/` 和 `thread/` 开头的都走 `codex app-server` 的标准输入输出，每次问完就关掉。`ordinaryUsageAllowed` 是空的时候，才看各窗口有没有用满、过没过重置时间。
 
-日志里用到的字段：`session_meta` 的 `id`、`timestamp`、`cwd`、`originator`、`source`、`thread_source`；`task_started`、`task_complete`、`turn_aborted` 的 `turn_id`、`root_turn_id`、`started_at`、`completed_at`、`error.codex_error_info`、`turn_attribution.turn_trigger`；`token_count` 的 `rate_limits`；`turn_context` 的 `sandbox_policy`、`approval_policy`、`permission_profile`。
+日志里用到的字段：`session_meta` 的 `id`、`session_id`、`parent_thread_id`、`timestamp`、`cwd`、`originator`、`source`、`thread_source`；`task_started`、`task_complete`、`turn_aborted` 的 `turn_id`、`root_turn_id`、`started_at`、`completed_at`、`error.codex_error_info`、`turn_attribution.turn_trigger`；`token_count` 的 `rate_limits`；`turn_context` 的 `sandbox_policy`、`approval_policy`、`permission_profile`。
 
 ## 3. 本机文件
 
@@ -49,6 +49,7 @@ App 没有对外的接口，`docs/03-specs/api/` 这次不建。这里写三样�
 
 | 命令 | 做什么 |
 | --- | --- |
-| `refillctl scan` | 只读：列出日志里停在额度上的对话，只有编号、时间和窗口 |
+| `refillctl scan` | 只读：列出现在停在额度上的对话，只有编号、时间、窗口和权限 |
+| `refillctl scan --all <天数>` | 只读：日志里这些天的每一次额度中断，用来和别的记录对数 |
 | `refillctl quota` | 只读：现在的额度 |
 | `refillctl run --state <文件夹>` | 不带界面跑整条链路，端到端测试用 |
