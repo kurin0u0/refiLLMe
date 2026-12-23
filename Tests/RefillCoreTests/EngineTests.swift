@@ -487,6 +487,21 @@ private let t2 = StopID.turn("t2")
         #expect(bench.notices.last == .continued)
     }
 
+    @Test("E11: put aside, it still keeps a second message away, even a month later")
+    func dismissedLongAgo() {
+        var bench = queued()
+        bench.on(.skip(t1))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        bench.on(.skip(t1))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        bench.wait(31 * 86400)
+        bench.on(.stopped(.sample("t2", at: bench.now, resetsIn: 7200)))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        #expect(bench.reason(t2) == .mayStillRun)
+        bench.wait(9000)
+        #expect(bench.sends(t2) == 0)
+    }
+
     @Test("E11: put aside, it still keeps a second message away from the conversation", arguments: [false, true])
     func dismissedThenStoppedAgain(isStoppedFirst: Bool) {
         var bench = queued()

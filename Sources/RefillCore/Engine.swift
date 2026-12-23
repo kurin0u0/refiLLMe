@@ -825,7 +825,7 @@ public struct Engine: Sendable {
     /// for longer than any log is looked at.
     private mutating func forgetOldRecords(_ now: Date) {
         let limit = timing.remember
-        state.records.removeAll { !$0.isPending && now.timeIntervalSince($0.since) > limit }
+        state.records.removeAll { !$0.isActive && now.timeIntervalSince($0.since) > limit }
         state.chains = state.chains.filter { now.timeIntervalSince($0.value.continuedAt) <= limit }
     }
 }
