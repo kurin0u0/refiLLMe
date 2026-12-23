@@ -153,7 +153,7 @@ private struct ConversationRow: View {
                 Spacer(minLength: 4)
                 Text(row.status)
                     .font(.system(size: 12, weight: row.isStatusProminent ? .semibold : .regular))
-                    .foregroundStyle(row.isStatusProminent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    .foregroundStyle(row.isStatusProminent ? AnyShapeStyle(Color.refillText) : AnyShapeStyle(.primary))
                     .monospacedDigit()
                     .fixedSize()
             }
@@ -223,7 +223,7 @@ private struct TitleButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isUnderPointer = $0 }
-        .help(texts(.openHint))
+        .help("\(row.title)\n\(texts(.openHint))")
     }
 }
 

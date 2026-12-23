@@ -76,4 +76,8 @@ struct CupLogo: View {
 extension Color {
     /// The colour of the drink. Also marks conversations with full access.
     static let refill = Color(red: 0.96, green: 0.69, blue: 0.13)
+    /// The same for text, dark enough to be read on a light panel.
+    static let refillText = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(refill) : NSColor(srgbRed: 0.66, green: 0.33, blue: 0, alpha: 1)
+    })
 }
