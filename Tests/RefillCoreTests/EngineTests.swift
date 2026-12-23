@@ -440,6 +440,23 @@ private let t2 = StopID.turn("t2")
         #expect(bench.sends(t1) == 1)
     }
 
+    @Test("E11: a pause or quitting while a skipped message is taken back leaves it skipped", arguments: [Event.setPaused(true), .prepareToQuit])
+    func skipOutlivesHold(event: Event) {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .queued(item: "q1")))
+        bench.on(.skip(t1))
+        bench.on(event)
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.outcome(t1) == .skipped)
+
+        bench.on(.setPaused(false))
+        bench.on(.launched)
+        bench.wait(7200)
+        #expect(bench.sends(t1) == 1)
+    }
+
     @Test("A restart while taking back asks again")
     func restartWhileWithdrawing() {
         var bench = queued()

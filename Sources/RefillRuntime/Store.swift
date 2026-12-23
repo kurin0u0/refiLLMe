@@ -44,10 +44,14 @@ public struct Store: Sendable {
                 state = read
             } else {
                 // What was sent before is forgotten, so nothing that stopped before now may be continued unasked.
+                // This has to be on disk before the broken file goes, or the next launch would know of neither.
                 stateWasBroken = true
+                if settings.firstLaunch != nil {
+                    settings.firstLaunch = now
+                    try save(settings)
+                }
                 let aside = folder.appendingPathComponent("state.broken-\(Int(now.timeIntervalSince1970)).json")
                 try? FileManager.default.moveItem(at: stateFile, to: aside)
-                if settings.firstLaunch != nil { settings.firstLaunch = now }
             }
         }
         return Contents(state: state, settings: settings, stateWasBroken: stateWasBroken)

@@ -595,8 +595,10 @@ public struct Engine: Sendable {
 
     /// Stops a record at the user's wish, taking the message back when there is one.
     private mutating func cancel(
-        _ index: Int, as cancellation: Record.Cancellation, _ now: Date, _ effects: inout [Effect]
+        _ index: Int, as wanted: Record.Cancellation, _ now: Date, _ effects: inout [Effect]
     ) {
+        // A pause does not undo a decision about this one stop.
+        let cancellation = wanted == .hold ? state.records[index].cancellation ?? .hold : wanted
         switch state.records[index].phase {
         case .waiting, .askingQuota, .checking, .remindOnly:
             state.records[index].cancellation = cancellation
