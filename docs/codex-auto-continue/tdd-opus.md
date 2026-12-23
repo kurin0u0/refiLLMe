@@ -56,7 +56,7 @@
 
 ## 4. 端到端
 
-真的 Codex 命令加假的额度后端，不用账号。
+真的 Codex 命令加假的额度后端，不用账号。代码在 [`tools/codex-lab/`](../../tools/codex-lab/README.md)，GitHub 上每次装最新的 Codex 跑一遍。
 
 | 编号 | 用例 |
 | --- | --- |
@@ -68,6 +68,7 @@
 | X6 | 用户自己先继续了，不发 |
 | X7 | 日志已经压缩，照样能续 |
 | X8 | 没加载的对话：排队以后打开才开工 |
+| 另外 | 退出时撤回；两个对话同时到点；周额度只提醒；完全访问只提醒 |
 
 ## 5. 结果
 
@@ -78,3 +79,4 @@
 | 2 | 空 App 在 GitHub 的 Mac（macOS 15，Intel）上编译、打包、打开。请求通知，登记和取消开机自启 | 编译、打包、打开、登记和取消开机自启都成功，不需要苹果签名。请求通知没有报错，但 8 秒内没等到结果，截图里也没看到询问，要在 Owner 的 Mac 上确认。一个安装包同时支持 Apple 芯片和 Intel |
 | 3 | `Tests/RefillCoreTests/EngineTests.swift`（E1 到 E17）、`RandomWorldTests.swift`（E18）、`Tests/RefillRuntimeTests/` | 77 个测试通过。E18 跑过 4000 个随机的世界，没有一次重复发。故意改坏四处，测试都发现了 |
 | 4 | `Tests/CodexAgentTests/LogReaderTests.swift`（L1 到 L11），样本由 `FakeSessions.swift` 现编 | 31 个测试通过。另外用真的 Codex 0.180.0 接假额度写出来的日志核对：6 次额度中断全部认出，其中 1 次只有子任务停下，算在主对话里 |
+| 5 | `Tests/CodexAgentTests/ConnectorTests.swift`（Q1 到 Q3，用假的 `codex` 脚本）、`tools/codex-lab/`（X1 到 X8，用真的 Codex 0.180.0） | 全部通过。端到端 14 种情况，每次中断最多一条消息；发送途中杀掉程序、命令报错但消息已经进队列，都没有重复。中断后不到 1 秒出现在列表里 |
