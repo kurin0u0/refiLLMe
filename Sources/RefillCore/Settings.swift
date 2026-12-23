@@ -67,6 +67,8 @@ public struct Timing: Equatable, Sendable {
     public var answerLimit: TimeInterval = 180
     /// Keep the Mac awake for a continued turn, but not for ever.
     public var maxRunning: TimeInterval = 6 * 3600
+    /// How long a finished stop is remembered.
+    public var remember: TimeInterval = 30 * 86400
 
     public init() {}
 }
@@ -75,5 +77,4 @@ public struct Timing: Equatable, Sendable {
 public enum Count {
     public static let maxAttempts = 5
     public static let maxTurnedAway = 3
-    public static let finishedToKeep = 20
 }

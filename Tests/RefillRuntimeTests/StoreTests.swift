@@ -79,6 +79,11 @@ final class TemporaryFolder {
         #expect(contents.settings.firstLaunch == now)
         let names = try FileManager.default.contentsOfDirectory(atPath: store.folder.path)
         #expect(names.contains("state.broken-1800000000.json"))
+
+        // Quitting right away does not bring the old date back.
+        let again = try store.load(now: now + 60)
+        #expect(!again.stateWasBroken)
+        #expect(again.settings.firstLaunch == now)
     }
 
     @Test("Files from a newer version are not touched")

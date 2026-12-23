@@ -91,7 +91,9 @@ public actor Runner {
         while !engine.isSettled, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        return engine.isSettled && !engine.state.records.contains { $0.phase == .queued }
+        return engine.isSettled && !engine.state.records.contains {
+            $0.phase == .queued || ($0.phase == .attention && $0.reason == .mayStillRun)
+        }
     }
 
     public func stop() {
