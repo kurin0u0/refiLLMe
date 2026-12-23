@@ -178,7 +178,7 @@ stream_max_retries = 0
 enabled = false
 ''')
         self.write(os.path.join(self.home, "auth.json"), json.dumps(self.login()))
-        self.write(os.path.join(self.state, "settings.json"), json.dumps({"version": 1, "firstLaunch": "2020-01-01T00:00:00Z"}))
+        self.write(os.path.join(self.state, "settings.json"), json.dumps({"version": 1, "setUpAt": "2020-01-01T00:00:00Z"}))
         self.opened = self.path("opened")
         self.opener = self.script("opener", f'echo "$1 $2" >> "{self.opened}"')
         self.programs = []

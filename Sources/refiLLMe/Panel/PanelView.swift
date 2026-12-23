@@ -6,28 +6,40 @@ import SwiftUI
 /// What opens under the icon. Counts down while it is open.
 struct PanelView: View {
     let model: AppModel
+    let close: () -> Void
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 10)) { context in
-            PanelBody(content: PanelContent(model.snapshot, now: context.date, texts: model.texts), texts: model.texts) { action in
-                switch action {
-                case .open(let row): model.open(row.conversation)
-                case .press(let button, let row): model.press(button, row.id, row.conversation)
-                case .dismiss(let row): model.send(.skip(row.id))
-                case .setPaused(let isPaused): model.send(.setPaused(isPaused))
-                case .quit: NSApp.terminate(nil)
-                }
-            }
+            PanelBody(content: PanelContent(model.snapshot, health: model.health, now: context.date, texts: model.texts), texts: model.texts) { act($0) }
+        }
+    }
+
+    private func act(_ action: PanelBody.Action) {
+        switch action {
+        case .press(let button, let row):
+            if button == .open { close() }
+            model.press(button, row.id, row.conversation)
+        case .dismiss(let row):
+            model.send(.skip(row.id))
+        case .setPaused(let isPaused):
+            model.send(.setPaused(isPaused))
+        case .settings:
+            close()
+            model.showSettings()
+        case .quit:
+            close()
+            NSApp.terminate(nil)
         }
     }
 }
 
 struct PanelBody: View {
     enum Action {
-        case open(PanelContent.Row)
         case press(RowButton, PanelContent.Row)
         case dismiss(PanelContent.Row)
         case setPaused(Bool)
+        /// Or the setup, as long as that is not done.
+        case settings
         case quit
     }
 
@@ -41,7 +53,7 @@ struct PanelBody: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if let banner = content.banner { BannerView(banner: banner, texts: texts) }
+            if let banner = content.banner { BannerView(banner: banner, act: act) }
             Divider()
             if content.isEmpty { empty } else { list }
             Divider()
@@ -92,13 +104,21 @@ struct PanelBody: View {
     }
 
     private var footer: some View {
-        HStack {
-            Spacer()
+        HStack(spacing: 12) {
+            ForEach(content.agents) { agent in
+                HStack(spacing: 5) {
+                    StatusLight(light: agent.light)
+                    Text(verbatim: "\(agent.name) \(agent.status)")
+                }
+                .help(agent.detail ?? "")
+            }
+            Spacer(minLength: 0)
+            Button(texts(.settings)) { act(.settings) }
             Button(texts(.quit)) { act(.quit) }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .font(.system(size: 12))
         }
+        .buttonStyle(.plain)
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
@@ -218,7 +238,7 @@ private struct TitleButton: View {
     @SwiftUI.State private var isUnderPointer = false
 
     var body: some View {
-        Button { act(.open(row)) } label: {
+        Button { act(.press(.open, row)) } label: {
             Text(row.title).lineLimit(1).truncationMode(.tail).underline(isUnderPointer)
         }
         .buttonStyle(.plain)
@@ -229,13 +249,14 @@ private struct TitleButton: View {
 
 private struct BannerView: View {
     let banner: PanelContent.Banner
-    let texts: Texts
+    let act: (PanelBody.Action) -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: symbol)
-            Text(texts(key)).fixedSize(horizontal: false, vertical: true)
+            Text(banner.text).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            if let button = banner.button { Button(button) { act(.settings) }.controlSize(.small) }
         }
         .font(.system(size: 12))
         .padding(.horizontal, 16)
@@ -244,20 +265,13 @@ private struct BannerView: View {
     }
 
     private var symbol: String {
-        switch banner {
+        switch banner.kind {
         case .notSaved: "externaldrive.badge.exclamationmark"
+        case .notSetUp: "hand.wave"
         case .paused: "pause.circle"
+        case .blocked: "exclamationmark.triangle"
         case .offline: "wifi.slash"
         case .lid: "laptopcomputer.slash"
-        }
-    }
-
-    private var key: Texts.Key {
-        switch banner {
-        case .notSaved: .bannerNotSaved
-        case .paused: .bannerPaused
-        case .offline: .bannerOffline
-        case .lid: .bannerLid
         }
     }
 }

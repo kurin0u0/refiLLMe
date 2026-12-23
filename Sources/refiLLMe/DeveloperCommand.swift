@@ -6,7 +6,7 @@ import UserNotifications
 enum DeveloperCommand {
     /// `--probe <file>`: tries notifications and the login item, then writes down what macOS allowed.
     case probe(output: URL)
-    /// `--gallery <file>`: draws the icon and the panel with made-up conversations into one picture.
+    /// `--gallery <folder>`: draws the interface with made-up conversations into `panels.png` and `windows.png`.
     case gallery(output: URL)
     /// `--demo`: the real icon with the panel open, showing made-up conversations for half a minute.
     case demo
@@ -33,7 +33,8 @@ enum DeveloperCommand {
         case .gallery(let output):
             await Gallery.draw(to: output)
         case .demo:
-            let item = StatusItem(model: AppModel(texts: .current, snapshot: Gallery.busy(in: Bundle.main.preferredLocalizations.first ?? "en")))
+            let snapshot = Gallery.busy(in: Bundle.main.preferredLocalizations.first ?? "en")
+            let item = StatusItem(model: AppModel(texts: .current, snapshot: snapshot, health: Gallery.healthy))
             try? await Task.sleep(for: .seconds(1))
             item.toggle()
             try? await Task.sleep(for: .seconds(30))

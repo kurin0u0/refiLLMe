@@ -48,7 +48,7 @@ final class TemporaryFolder {
     @Test func savesAndLoads() throws {
         var settings = Settings()
         settings.fullAccess = .continueToo
-        settings.firstLaunch = now
+        settings.setUpAt = now
         try store.save(sampleState())
         try store.save(settings)
         let contents = try store.load(now: now)
@@ -70,20 +70,20 @@ final class TemporaryFolder {
     @Test("A broken list is put aside, and older stops are then only shown")
     func brokenState() throws {
         var settings = Settings()
-        settings.firstLaunch = now - 86400
+        settings.setUpAt = now - 86400
         try store.save(settings)
         try Data("{ \"version\": 1, \"records\": [".utf8).write(to: stateFile)
         let contents = try store.load(now: now)
         #expect(contents.stateWasBroken)
         #expect(contents.state == State())
-        #expect(contents.settings.firstLaunch == now)
+        #expect(contents.settings.setUpAt == now)
         let names = try FileManager.default.contentsOfDirectory(atPath: store.folder.path)
         #expect(names.contains("state.broken-1800000000.json"))
 
         // Quitting right away does not bring the old date back.
         let again = try store.load(now: now + 60)
         #expect(!again.stateWasBroken)
-        #expect(again.settings.firstLaunch == now)
+        #expect(again.settings.setUpAt == now)
     }
 
     @Test("Files from a newer version are not touched")

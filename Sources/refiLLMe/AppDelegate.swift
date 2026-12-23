@@ -7,6 +7,8 @@ import RefillRuntime
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: AppModel?
     private var statusItem: StatusItem?
+    private var setup: AppWindow?
+    private var settings: AppWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let command = DeveloperCommand(arguments: CommandLine.arguments) {
@@ -17,15 +19,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let model = AppModel(texts: .current)
+        model.showSettings = { [weak self] in self?.showSettings() }
         self.model = model
         statusItem = StatusItem(model: model)
+        NSApp.mainMenu = MainMenu.make(model.texts, settings: #selector(showSettings))
         Task {
             do {
                 try await model.start(folder: .applicationSupportDirectory.appending(path: AppInfo.name, directoryHint: .isDirectory))
             } catch {
                 // Another copy is running, or the list belongs to a newer version. Either way this one must not touch it.
-                NSApp.terminate(nil)
+                return NSApp.terminate(nil)
             }
+            if model.settings.setUpAt == nil { showSettings() }
+        }
+    }
+
+    /// Opened once more in the Finder, for example because the icon is hidden behind the notch.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showSettings()
+        return false
+    }
+
+    /// Back from System Settings or Terminal, where something may have changed.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard let model, setup?.isVisible == true || settings?.isVisible == true else { return }
+        Task { await model.lookAround() }
+    }
+
+    @objc private func showSettings() {
+        guard let model else { return }
+        Task { await model.lookAround() }
+        if model.settings.setUpAt == nil {
+            let window = setup ?? AppWindow(title: AppInfo.name, SetupView(model: model) { [weak self] in
+                self?.setup?.close()
+                self?.setup = nil
+            })
+            setup = window
+            window.show()
+        } else {
+            let window = settings ?? AppWindow(title: model.texts(.settingsTitle), SettingsView(model: model))
+            settings = window
+            window.show()
         }
     }
 }

@@ -79,7 +79,7 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         folder = try TemporaryFolder()
         store = try Store(folder: folder.url)
         var settings = Settings()
-        settings.firstLaunch = Date() - 3600
+        settings.setUpAt = Date() - 3600
         try store.save(settings)
     }
 
@@ -227,6 +227,23 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         let record = await second.snapshot.state.records.first
         #expect(record?.phase == .waiting)
         #expect(record?.stop.title == "Title")
+    }
+
+    @Test("R5: a message that was being taken back when the app went down is taken back now, also with another tool at work")
+    func finishesTakingBack() async throws {
+        var state = State()
+        var record = Record(stop: stop(), phase: .withdrawing, since: Date() - 3600, due: Date() - 3000)
+        record.queueItem = "q1"
+        record.cancellation = .skipped
+        state.records = [record]
+        try store.save(state)
+
+        var surroundings = Surroundings()
+        surroundings.blocked[.codex] = .otherTool("Other")
+        let runner = try runner()
+        await runner.start(in: surroundings)
+        #expect(await wait { await runner.snapshot.state.records.first?.outcome == .skipped })
+        #expect(await agent.calls == ["withdraw c1 q1"])
     }
 
     @Test("Tells the interface only when something changed")

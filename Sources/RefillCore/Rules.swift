@@ -77,8 +77,7 @@ public enum Rules {
         for stop: QuotaStop, chain: Chain?, settings: Settings, timing: Timing = Timing()
     ) -> Verdict {
         if settings.unmanaged.contains(stop.id.agent) { return .ignore }
-        // Before setup is finished there is no first launch yet, so nothing counts as new.
-        guard let firstLaunch = settings.firstLaunch, stop.stoppedAt >= firstLaunch else {
+        guard let setUpAt = settings.setUpAt, stop.stoppedAt >= setUpAt else {
             return .remind(.stoppedBeforeSetup)
         }
         if !stop.originIsKnown { return .remind(.unknownOrigin) }

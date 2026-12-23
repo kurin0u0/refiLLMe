@@ -14,7 +14,7 @@ struct Bench {
 
     init(_ change: (inout Settings) -> Void = { _ in }) {
         var settings = Settings()
-        settings.firstLaunch = Bench.start - 30 * 86400
+        settings.setUpAt = Bench.start - 30 * 86400
         change(&settings)
         engine = Engine(settings: settings)
     }

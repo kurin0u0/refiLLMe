@@ -924,9 +924,29 @@ private let t2 = StopID.turn("t2")
         #expect(bench.engine.state.records.map(\.stop.conversation) == ["c1"])
     }
 
+    @Test("6.4: each kind of notification can be switched off by itself")
+    func switches() {
+        func notices(_ change: (inout Settings) -> Void) -> [Notice.Kind] {
+            var bench = Bench(change)
+            bench.on(.stopped(.sample()))
+            bench.on(.stopped(.sample("t2", in: "c2", window: .weekly)))
+            bench.wait(3661)
+            bench.on(.quota(.codex, .available))
+            bench.on(.movedOn(t1, .no))
+            bench.on(.sent(t1, .unclear("cut short")))
+            bench.wait(30)
+            bench.on(.looked(t1, .missing))
+            return bench.log.compactMap { if case .notify(let notice) = $0 { notice.kind } else { nil } }
+        }
+        #expect(notices { _ in } == [.waiting, .onlyReminding(.weekly), .needsAttention(.unclear)])
+        #expect(notices { $0.notifiesWaiting = false } == [.needsAttention(.unclear)])
+        #expect(notices { $0.notifiesAttention = false } == [.waiting, .onlyReminding(.weekly)])
+        #expect(notices { $0.notifiesContinued = false }.count == 3)
+    }
+
     @Test("Stops from before setup are listed without a notification")
     func beforeSetup() {
-        var bench = Bench { $0.firstLaunch = Bench.start + 10 }
+        var bench = Bench { $0.setUpAt = Bench.start + 10 }
         #expect(bench.on(.stopped(.sample())).isEmpty)
         #expect(bench.reason(.turn("t1")) == .stoppedBeforeSetup)
     }
@@ -1025,7 +1045,7 @@ private let t2 = StopID.turn("t2")
         ("offline", { $0.isOnline = false }),
         ("lid closed on battery", { $0.isLidClosed = true; $0.isOnPower = false }),
         ("another tool", { $0.blocked[.codex] = .otherTool("Other") }),
-        ("not compatible", { $0.blocked[.codex] = .unusable("changed") }),
+        ("not compatible", { $0.blocked[.codex] = .incompatible }),
     ]
 
     @Test("E16: held back, then the quota is asked first", arguments: 0..<4)
@@ -1090,7 +1110,7 @@ private let t2 = StopID.turn("t2")
         _ stop: QuotaStop = .sample(), chain: Chain? = nil, _ change: (inout Settings) -> Void = { _ in }
     ) -> Verdict {
         var settings = Settings()
-        settings.firstLaunch = Bench.start - 60
+        settings.setUpAt = Bench.start - 60
         change(&settings)
         return Rules.verdict(for: stop, chain: chain, settings: settings)
     }
@@ -1099,7 +1119,7 @@ private let t2 = StopID.turn("t2")
     func rows() {
         #expect(verdict { $0.unmanaged = [.codex] } == .ignore)
         #expect(verdict(.sample(at: Bench.start - 61)) == .remind(.stoppedBeforeSetup))
-        #expect(verdict { $0.firstLaunch = nil } == .remind(.stoppedBeforeSetup))
+        #expect(verdict { $0.setUpAt = nil } == .remind(.stoppedBeforeSetup))
         #expect(verdict(.sample(originIsKnown: false)) == .remind(.unknownOrigin))
         #expect(verdict(.sample(window: .weekly)) == .remind(.weekly))
         #expect(verdict(.sample(window: .weekly)) { $0.continuesAfterWeekly = true } == .proceed)

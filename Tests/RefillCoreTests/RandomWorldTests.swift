@@ -70,7 +70,7 @@ private struct World {
     init(seed: UInt64) {
         random = SplitMix(state: seed)
         var settings = Settings()
-        settings.firstLaunch = Bench.start - 60
+        settings.setUpAt = Bench.start - 60
         settings.fullAccess = Bool.random(using: &random) ? .continueToo : .undecided
         engine = Engine(settings: settings)
         for name in ["a", "b", "c"] {

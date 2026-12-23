@@ -46,8 +46,8 @@ public struct Store: Sendable {
                 // What was sent before is forgotten, so nothing that stopped before now may be continued unasked.
                 // This has to be on disk before the broken file goes, or the next launch would know of neither.
                 stateWasBroken = true
-                if settings.firstLaunch != nil {
-                    settings.firstLaunch = now
+                if settings.setUpAt != nil {
+                    settings.setUpAt = now
                     try save(settings)
                 }
                 let aside = folder.appendingPathComponent("state.broken-\(Int(now.timeIntervalSince1970)).json")

@@ -21,9 +21,10 @@ public struct Settings: Codable, Equatable, Sendable {
     public var notifiesAttention = true
     /// Agents the user leaves to another tool.
     public var unmanaged: Set<Agent> = []
-    /// Conversations that stopped before this are only shown.
-    public var firstLaunch: Date?
-    public var finishedSetup = false
+    /// Other tools that are still there, but no longer continue anything by themselves. So says the user, by name.
+    public var harmlessTools: Set<String> = []
+    /// When the user finished the first setup. Conversations that stopped before are only shown.
+    public var setUpAt: Date?
 
     public init() {}
 
@@ -38,8 +39,8 @@ public struct Settings: Codable, Equatable, Sendable {
         try values.read(&notifiesContinued, .notifiesContinued)
         try values.read(&notifiesAttention, .notifiesAttention)
         try values.read(&unmanaged, .unmanaged)
-        try values.read(&firstLaunch, .firstLaunch)
-        try values.read(&finishedSetup, .finishedSetup)
+        try values.read(&harmlessTools, .harmlessTools)
+        try values.read(&setUpAt, .setUpAt)
     }
 }
 

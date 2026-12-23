@@ -7,18 +7,31 @@ import SwiftUI
 /// Draws the interface with made-up conversations, so that it can be looked at without a Mac.
 @MainActor
 enum Gallery {
-    static func draw(to file: URL) async {
+    static func draw(to folder: URL) async {
+        var panels = [icons()]
         let pages: [(snapshot: Runner.Snapshot, language: String, appearance: NSAppearance.Name)] = [
             (busy(in: "zh-Hans"), "zh-Hans", .aqua), (busy(in: "en"), "en", .darkAqua),
-            (Runner.Snapshot(), "zh-Hans", .aqua), (paused(in: "en"), "en", .aqua),
+            (Runner.Snapshot(settings: chosen), "zh-Hans", .aqua), (paused(in: "en"), "en", .aqua),
         ]
-        var pictures: [NSBitmapImageRep] = [icons()]
         for page in pages {
             let texts = Texts(language: page.language)
-            let content = PanelContent(page.snapshot, now: Date(), texts: texts)
-            pictures.append(await picture(of: PanelBody(content: content, texts: texts) { _ in }, page.appearance))
+            let content = PanelContent(page.snapshot, health: healthy, now: Date(), texts: texts)
+            panels.append(await picture(of: PanelBody(content: content, texts: texts) { _ in }, page.appearance))
         }
-        try? join(pictures).representation(using: .png, properties: [:])?.write(to: file)
+        save(join(panels), to: folder.appending(path: "panels.png"))
+
+        let first = AppModel(texts: Texts(language: "zh-Hans"), health: crowded)
+        // The second one as on a small screen.
+        var windows = [await picture(of: SetupView(model: first) {}, .aqua), await picture(of: SetupView(model: first, highest: 560) {}, .aqua)]
+        for (language, appearance) in [("zh-Hans", NSAppearance.Name.aqua), ("en", .darkAqua)] {
+            let model = AppModel(texts: Texts(language: language), snapshot: Runner.Snapshot(settings: chosen), health: healthy)
+            windows.append(await picture(of: SettingsView(model: model), appearance))
+        }
+        save(join(windows), to: folder.appending(path: "windows.png"))
+    }
+
+    private static func save(_ picture: NSBitmapImageRep, to file: URL) {
+        try? picture.representation(using: .png, properties: [:])?.write(to: file)
     }
 
     /// Shows a view in a window of its own for a moment, because some controls only draw themselves there.
@@ -87,6 +100,21 @@ enum Gallery {
 
     // MARK: - Made-up conversations
 
+    static let healthy: [Agent: AgentHealth] = [.codex: AgentHealth(.ready(version: "0.180.0")), .antigravity: AgentHealth(.notSupportedYet)]
+    static let crowded: [Agent: AgentHealth] = [
+        .codex: AgentHealth(.ready(version: "0.180.0"), otherTools: [
+            OtherTool(name: "codex_auto_resume.py", exit: .command("python3 ~/.codex/auto-resume/codex_auto_resume.py uninstall")),
+        ]),
+        .antigravity: AgentHealth(.notSupportedYet),
+    ]
+
+    private static var chosen: RefillCore.Settings {
+        var settings = RefillCore.Settings()
+        settings.setUpAt = Date() - 86400
+        settings.fullAccess = .remindOnly
+        return settings
+    }
+
     static func busy(in language: String) -> Runner.Snapshot {
         let isChinese = language.hasPrefix("zh")
         func record(
@@ -123,7 +151,7 @@ enum Gallery {
                 $0.since = Date() - 90000
             },
         ]
-        return Runner.Snapshot(state: state, isWaiting: true)
+        return Runner.Snapshot(state: state, settings: chosen, isWaiting: true)
     }
 
     static func paused(in language: String) -> Runner.Snapshot {

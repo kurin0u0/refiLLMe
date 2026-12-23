@@ -12,7 +12,7 @@ final class StatusItem: NSObject {
     init(model: AppModel) {
         self.model = model
         super.init()
-        let panel = NSHostingController(rootView: PanelView(model: model))
+        let panel = NSHostingController(rootView: PanelView(model: model) { [popover] in popover.performClose(nil) })
         panel.sizingOptions = .preferredContentSize
         popover.contentViewController = panel
         popover.behavior = .transient
@@ -33,7 +33,7 @@ final class StatusItem: NSObject {
     /// Draws the icon now and whenever something it shows has changed.
     private func follow() {
         let content = withObservationTracking {
-            PanelContent(model.snapshot, now: Date(), texts: model.texts)
+            PanelContent(model.snapshot, health: model.health, now: Date(), texts: model.texts)
         } onChange: { [weak self] in
             Task { @MainActor in self?.follow() }
         }
