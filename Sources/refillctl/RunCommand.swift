@@ -3,7 +3,8 @@ import Foundation
 import RefillCore
 import RefillRuntime
 
-/// The whole chain without an interface, for the end-to-end tests. Every change is printed as one line of JSON.
+/// The whole chain without an interface, for the end-to-end tests. Every change is printed as one line of JSON,
+/// without names or anything from a conversation.
 struct RunCommand {
     var stateFolder: URL
     var codex: String
@@ -88,7 +89,7 @@ struct RunCommand {
 
     private static func describe(_ record: Record) -> [String: Any] {
         var fields: [String: Any] = [
-            "conversation": record.stop.conversation, "turn": record.stop.id.turn, "title": record.stop.title,
+            "conversation": record.stop.conversation, "turn": record.stop.id.turn,
             "phase": record.phase.rawValue, "access": record.stop.access.rawValue, "window": record.stop.window.rawValue,
             "resetsAt": record.stop.resetsAt.timeIntervalSince1970, "stoppedAt": record.stop.stoppedAt.timeIntervalSince1970,
         ]

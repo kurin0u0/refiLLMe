@@ -295,13 +295,12 @@ public struct Engine: Sendable {
     private mutating func supersede(_ index: Int, by turn: NewTurn, _ now: Date, _ effects: inout [Effect]) {
         let record = state.records[index]
         guard record.mayHaveMessageOut else { return finish(index, .continuedByUser, now) }
-        guard turn.starter != .queue else { return continued(index, by: turn, now, &effects) }
 
-        // The user's, or nobody knows whose. Take our message back, or it would run after theirs.
-        // If it is no longer in the queue, it was the one that started this turn.
+        // If our message has left the queue, it was the one that started this turn.
+        // If not, it has to come back, or it would run after the user's.
         let isNews = switch record.newTurn {
         case nil: true
-        case let known? where known.id == turn.id: turn.starter != .unknown
+        case let known? where known.id == turn.id: known.starter == .unknown
         case let known?: known.startedAt <= turn.startedAt
         }
         if isNews { state.records[index].newTurn = turn }
@@ -403,9 +402,11 @@ public struct Engine: Sendable {
         }
         switch answer {
         case .found(let item):
+            // Then another message started the turn. The user can queue some as well.
+            state.records[index].newTurn?.starter = .user
             isQueued(index, item, now, &effects)
         case .missing:
-            if let turn = state.records[index].turnOfUnknownOrigin {
+            if let turn = state.records[index].turnMaybeOurs {
                 continued(index, by: turn, now, &effects)
             } else if state.records[index].mayRetry {
                 wasNotSent(index, now, &effects)
@@ -413,7 +414,12 @@ public struct Engine: Sendable {
                 isUnclear(index, now, &effects)
             }
         case .unreadable:
-            isUnclear(index, now, &effects)
+            if let turn = state.records[index].newTurn, turn.starter == .queue {
+                // Started by a queued message, so most likely by ours.
+                continued(index, by: turn, now, &effects)
+            } else {
+                isUnclear(index, now, &effects)
+            }
         }
     }
 
@@ -423,7 +429,7 @@ public struct Engine: Sendable {
             state.records[index].queueItem = nil
             settle(index, now)
         case .gone:
-            if let turn = state.records[index].turnOfUnknownOrigin {
+            if let turn = state.records[index].turnMaybeOurs {
                 continued(index, by: turn, now, &effects)
             } else if state.records[index].reason != .unclear {
                 // Taken a moment ago. Its turn should show up any second; no more waking.
@@ -699,7 +705,12 @@ public struct Engine: Sendable {
     private mutating func takeBackSoon(_ index: Int, _ now: Date, _ effects: inout [Effect]) {
         switch state.records[index].phase {
         case .queued, .attention:
-            takeBack(index, now, &effects)
+            // When a queued message has started a turn, there is most likely nothing left to take back. Make sure.
+            if state.records[index].newTurn?.starter == .queue {
+                look(index, now, &effects)
+            } else {
+                takeBack(index, now, &effects)
+            }
         case .verifying:
             look(index, now, &effects)
         case .sending, .looking, .withdrawing:

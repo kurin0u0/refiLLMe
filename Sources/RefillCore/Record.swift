@@ -82,8 +82,8 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     /// A message that is on its way has to come back.
     var isUnwanted: Bool { cancellation != nil || newTurn != nil }
 
-    /// Started by our message or by the user. The queue tells.
-    var turnOfUnknownOrigin: NewTurn? { newTurn?.starter == .unknown ? newTurn : nil }
+    /// Ours, unless our message is still in the queue.
+    var turnMaybeOurs: NewTurn? { newTurn?.starter == .user ? nil : newTurn }
 
     /// A message of ours may be in the agent's queue, or on its way there.
     /// Not to be told from `queueItem`, which is only known when all went well.

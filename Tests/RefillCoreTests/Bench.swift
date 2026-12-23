@@ -66,6 +66,12 @@ struct Bench {
         return on(.movedOn(id, .no))
     }
 
+    /// The message for this stop starts a turn: Codex says a queued message did, and ours has left the queue.
+    @discardableResult
+    mutating func continues(_ id: StopID, with turn: String, in conversation: String = "c1") -> [Step] {
+        on(.turn(turn, in: conversation, at: now)) + on(.looked(id, .missing))
+    }
+
     func phase(_ id: StopID) -> Phase? { engine.record(id)?.phase }
     func reason(_ id: StopID) -> Reason? { engine.record(id)?.reason }
     func outcome(_ id: StopID) -> Outcome? { engine.record(id)?.outcome }

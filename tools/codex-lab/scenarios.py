@@ -45,7 +45,8 @@ def x1_continues_once(lab):
     record = app.wait_for(conversation, 30, phase="waiting")
     print(f"  in the list after {time.time() - stopped:.1f} s")
     check(record["window"] == "fiveHour" and abs(record["resetsAt"] - lab.backend.says_until) < 2, f"wrong reset: {record}")
-    check(record["access"] == "limited" and record["title"] == "garden", f"wrong details: {record}")
+    check(record["access"] == "limited", f"wrong access: {record}")
+    check(lab.saved(conversation)["stop"]["title"] == "garden", "wrong name")
     continued_once(lab, app, conversation)
     before, after = lab.entries(conversation, "turn_context")[-2:]
     for key in ("model", "cwd", "approval_policy", "sandbox_policy", "permission_profile"):
@@ -128,6 +129,19 @@ def x6_user_was_faster(lab):
     check(lab.sent(conversation) == 0, "sent although the user had already continued")
 
 
+def x6_users_message_was_queued_first(lab):
+    """The user has queued a message as well, and it comes before ours."""
+    desktop, app = lab.desktop(), lab.app()
+    conversation = stop_at_quota(lab, desktop, 6)
+    desktop.close()
+    lab.queue(conversation, "SLOWLY water the plants")
+    app.wait_for(conversation, 60, phase="queued")
+    lab.desktop().resume(conversation)
+    app.wait_for(conversation, 40, outcome="continuedByUser")
+    time.sleep(20)
+    check(lab.sent(conversation) == 0, "ours ran after the user's")
+
+
 def x7_compressed_log(lab):
     lab.settings(continuesAfterWeekly=True)
     desktop, app = lab.desktop(), lab.app()
@@ -207,6 +221,7 @@ def full_access_only_reminds(lab):
 SCENARIOS = {
     "X1": x1_continues_once, "X2": x2_not_back_in_time, "X3": x3_subtasks_stop_too, "X3b": x3_only_subtasks_stop,
     "X4": x4_killed_after_sending, "X4b": x4_killed_before_sending, "X5": x5_error_after_queueing, "X6": x6_user_was_faster,
+    "X6b": x6_users_message_was_queued_first,
     "X7": x7_compressed_log, "X8": x8_not_loaded, "quit": quit_takes_message_back, "order": one_after_another,
     "weekly": weekly_only_reminds, "full-access": full_access_only_reminds,
 }

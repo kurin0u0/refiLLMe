@@ -227,6 +227,11 @@ enabled = false
             settings = json.load(file)
         self.write(path, json.dumps(settings | changes))
 
+    def queue(self, conversation, text):
+        """The user queues a message."""
+        subprocess.run([self.codex, "queue", "--thread", conversation, "--message", text],
+                       env=self.environment, cwd=self.work, capture_output=True, check=True)
+
     def desktop(self):
         self.programs.append(Desktop(self))
         return self.programs[-1]
@@ -234,6 +239,11 @@ enabled = false
     def app(self, **options):
         self.programs.append(App(self, **options))
         return self.programs[-1]
+
+    def saved(self, conversation):
+        """The newest record on disk."""
+        with open(os.path.join(self.state, "state.json"), encoding="utf-8") as file:
+            return [record for record in json.load(file)["records"] if record["stop"]["conversation"] == conversation][-1]
 
     def log(self, conversation):
         return next(iter(glob.glob(f"{self.home}/sessions/*/*/*/rollout-*{conversation}.jsonl*")), None)

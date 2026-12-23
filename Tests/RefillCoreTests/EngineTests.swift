@@ -25,7 +25,8 @@ private let t2 = StopID.turn("t2")
         #expect(bench.phase(t1) == .queued)
 
         bench.wait(5)
-        bench.on(.turn("t2", at: bench.now))
+        #expect(bench.on(.turn("t2", at: bench.now)) == [.look(t1, conversation: "c1")])
+        bench.on(.looked(t1, .missing))
         #expect(bench.outcome(t1) == .continued)
         #expect(bench.notices == [.waiting, .continued])
         #expect(bench.engine.state.chains["c1"]?.inARow == 1)
@@ -352,7 +353,7 @@ private let t2 = StopID.turn("t2")
 
         // Hours later the user opens the conversation and the message runs.
         bench.wait(7200)
-        bench.on(.turn("t2", at: bench.now))
+        bench.continues(t1, with: "t2")
         #expect(bench.outcome(t1) == .continued)
         #expect(bench.sends(t1) == 1)
     }
@@ -411,6 +412,49 @@ private let t2 = StopID.turn("t2")
         #expect(bench.engine.state.chains["c1"] == nil)
     }
 
+    @Test("E11: a message the user had queued came first, so ours is not needed any more")
+    func usersMessageWasFirst() {
+        var bench = queued()
+        #expect(bench.on(.turn("t2", at: bench.now)) == [.look(t1, conversation: "c1")])
+        #expect(bench.on(.looked(t1, .found(item: "q1"))) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        // The log tells it once more. By now we know better.
+        #expect(bench.on(.turn("t2", at: bench.now)) == [])
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.outcome(t1) == .continuedByUser)
+        #expect(bench.engine.state.chains["c1"] == nil)
+        #expect(bench.notices == [.waiting])
+    }
+
+    @Test("E11: a message the user had queued came first, and ours cannot be taken back")
+    func usersMessageWasFirstAndOursStays() {
+        var bench = queued()
+        bench.on(.turn("t2", at: bench.now))
+        bench.on(.looked(t1, .found(item: "q1")))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        #expect(bench.reason(t1) == .mayStillRun)
+    }
+
+    @Test("E11: a message the user had queued came first, and ours followed before it could be taken back")
+    func oursFollowed() {
+        var bench = queued()
+        bench.on(.turn("t2", at: bench.now))
+        bench.on(.looked(t1, .found(item: "q1")))
+        bench.wait(5)
+        bench.on(.withdrawn(t1, .gone))
+        #expect(bench.phase(t1) == .queued)
+        bench.continues(t1, with: "t3")
+        #expect(bench.outcome(t1) == .continued)
+        #expect(bench.engine.state.chains["c1"]?.startedTurn == "t3")
+    }
+
+    @Test("A turn started by a queued message counts as ours when the queue cannot be read")
+    func queueCannotBeRead() {
+        var bench = queued()
+        bench.on(.turn("t2", at: bench.now))
+        bench.on(.looked(t1, .unreadable("no such method")))
+        #expect(bench.outcome(t1) == .continued)
+    }
+
     @Test("E11: say so when it cannot be taken back")
     func cannotTakeBack() {
         var bench = queued()
@@ -431,7 +475,7 @@ private let t2 = StopID.turn("t2")
         var other = queued()
         other.on(.skip(t1))
         other.on(.withdrawn(t1, .gone))
-        other.on(.turn("t2", at: other.now))
+        other.continues(t1, with: "t2")
         #expect(other.outcome(t1) == .continued)
         #expect(other.reason(t1) == .tooLateToStop)
     }
@@ -632,7 +676,7 @@ private let t2 = StopID.turn("t2")
         #expect(bench.on(.continueNow(t2)) == [.look(t2, conversation: "c1")])
         bench.on(.looked(t2, .found(item: "q1")))
         #expect(bench.phase(t2) == .queued)
-        bench.on(.turn("t3", at: bench.now))
+        bench.continues(t2, with: "t3")
         #expect(bench.outcome(t2) == .continued)
         #expect(bench.sends(t2) == 0)
     }
@@ -1026,7 +1070,7 @@ private let t2 = StopID.turn("t2")
             guard bench.phase(id) == .waiting else { break }
             bench.reachSending(id)
             bench.on(.sent(id, .queued(item: nil)))
-            bench.on(.turn("r\(round)", at: bench.now))
+            bench.continues(id, with: "r\(round)")
             bench.wait(running)
             id = .turn("r\(round)")
             bench.on(.stopped(.sample("r\(round)", at: bench.now)))
@@ -1051,7 +1095,7 @@ private let t2 = StopID.turn("t2")
         #expect(bench.phase(.turn("mine")) == .waiting)
         bench.reachSending(.turn("mine"))
         bench.on(.sent(.turn("mine"), .queued(item: nil)))
-        bench.on(.turn("next", at: bench.now))
+        bench.continues(.turn("mine"), with: "next")
         #expect(bench.engine.state.chains["c1"]?.inARow == 1)
     }
 

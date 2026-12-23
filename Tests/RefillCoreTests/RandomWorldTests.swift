@@ -35,8 +35,9 @@ struct SplitMix: RandomNumberGenerator {
 private struct World {
     struct Conversation {
         var stop: QuotaStop?
-        /// Our messages that are still in the queue, each with the stop it was sent for.
-        var queue: [(item: String, stop: StopID)] = []
+        /// What is still in the queue: our messages, each with the stop it was sent for, and the user's.
+        var queue: [(item: String, stop: StopID?)] = []
+        var ours: [String] { queue.filter { $0.stop != nil }.map(\.item) }
         var isLoaded: Bool
         var lastTurn: NewTurn?
     }
@@ -145,7 +146,12 @@ private struct World {
 
     mutating func userSendsSomething() {
         guard let key = conversations.keys.sorted().randomElement(using: &random) else { return }
-        startTurn(key, NewTurn(id: name("u"), startedAt: now, starter: chance(80) ? .user : .unknown))
+        if chance(30) {
+            let item = name("mine")
+            conversations[key]?.queue.append((item, nil))
+        } else {
+            startTurn(key, NewTurn(id: name("u"), startedAt: now, starter: chance(80) ? .user : .unknown))
+        }
     }
 
     mutating func userClicks() {
@@ -247,7 +253,7 @@ private struct World {
         for key in conversations.keys.sorted() {
             guard let conversation = conversations[key], conversation.isLoaded, !conversation.queue.isEmpty else { continue }
             let message = conversations[key]!.queue.removeFirst()
-            ran[message.stop, default: 0] += 1
+            if let stop = message.stop { ran[stop, default: 0] += 1 }
             startTurn(key, NewTurn(id: name("q"), startedAt: now, starter: chance(80) ? .queue : .unknown))
         }
     }
@@ -279,13 +285,21 @@ private struct World {
                 checkAllowed(id, key)
                 pending.append((now + (chance(20) ? Double.random(in: 0...15, using: &random) : 0.2), .command(id, key, number)))
             case .look:
-                if isBroken { later(.answer(number, .looked(.unreadable("x"))), within: 5); return }
-                let item = conversations[key]?.queue.first?.item
+                if isBroken {
+                    later(.answer(number, .looked(.unreadable("x"))), within: 5)
+                    // Then a turn that a queued message started is taken for ours. When it was the user's, ours is
+                    // out of sight: it runs once more, but nothing is sent again for it.
+                    if conversations[key]?.lastTurn?.starter == .queue, let index = conversations[key]?.queue.firstIndex(where: { $0.stop != nil }) {
+                        conversations[key]?.queue[index].stop = nil
+                    }
+                    return
+                }
+                let item = conversations[key]?.ours.first
                 later(.answer(number, .looked(item.map { .found(item: $0) } ?? .missing)), within: 1)
             case .withdraw(let item):
                 if isBroken { later(.answer(number, .withdrawn(.failed("x"))), within: 5); return }
-                let index = conversations[key]?.queue.firstIndex { item == nil || $0.item == item }
-                if let index, let taken = conversations[key]?.queue.remove(at: index) { entered[taken.stop, default: 0] -= 1 }
+                let index = conversations[key]?.queue.firstIndex { $0.stop != nil && (item == nil || $0.item == item) }
+                if let index, let stop = conversations[key]?.queue.remove(at: index).stop { entered[stop, default: 0] -= 1 }
                 later(.answer(number, .withdrawn(index == nil ? .gone : .withdrawn)), within: 1)
             }
         case .wake(_, let key, _):
@@ -340,11 +354,11 @@ private struct World {
     mutating func check() {
         for (id, count) in ran where count > 1 { problems.append("\(id.turn) ran \(count) times") }
         for (id, count) in entered where count > 1 && !askedByUser.contains(id) { problems.append("\(id.turn) queued \(count) times") }
-        for (key, conversation) in conversations where !conversation.queue.isEmpty {
+        for (key, conversation) in conversations where !conversation.ours.isEmpty {
             // Two would both run. And one that nobody remembers runs without anyone knowing.
-            if conversation.queue.count > 1 { problems.append("\(conversation.queue.count) messages in the queue of \(key)") }
+            if conversation.ours.count > 1 { problems.append("\(conversation.ours.count) messages in the queue of \(key)") }
             if !engine.state.records.contains(where: { $0.stop.conversation == key && $0.mayHaveMessageOut }) {
-                problems.append("forgot \(conversation.queue[0].item) in the queue of \(key)")
+                problems.append("forgot \(conversation.ours[0]) in the queue of \(key)")
             }
         }
         let asking = engine.state.records.count { [.askingQuota, .checking, .sending].contains($0.phase) }

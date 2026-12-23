@@ -164,6 +164,8 @@ class Backend:
 
     def answer(self, request):
         said = self.said(request)
+        if said and said[-1].startswith("SLOWLY"):
+            time.sleep(8)
         kinds = [item.get("type") for item in request.get("input", [])]
         name = uuid.uuid4().hex[:12]
         if said and said[-1].startswith("SPAWN TWO") and "function_call_output" not in kinds:
