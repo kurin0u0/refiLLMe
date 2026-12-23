@@ -1,0 +1,117 @@
+import Foundation
+
+/// Where one stop has got to. The path is drawn in docs/codex-auto-continue/lld-opus.md.
+public enum Phase: String, Codable, Sendable {
+    case waiting
+    case askingQuota
+    case checking
+    /// On disk before the command runs, so a crash cannot lead to a second message.
+    case sending
+    /// The command did not end well. Waiting a moment before looking in the queue.
+    case verifying
+    case looking
+    case queued
+    case withdrawing
+    case remindOnly
+    case attention
+    case done
+
+    /// Between the first question and a certain answer. One at a time per agent.
+    var isBusy: Bool {
+        switch self {
+        case .askingQuota, .checking, .sending, .verifying, .looking: true
+        default: false
+        }
+    }
+}
+
+public enum Outcome: String, Codable, Sendable {
+    case continued
+    case continuedByUser
+    case skipped
+    /// The chance came too long after the reset.
+    case tooLate
+    /// Only reminded, and nobody asked for more.
+    case reminded
+}
+
+public struct Record: Codable, Equatable, Identifiable, Sendable {
+    /// What the user wants done with a message that is already on its way.
+    public enum Cancellation: String, Codable, Sendable {
+        case skipped
+        /// Paused or quit: take it back and wait.
+        case hold
+    }
+
+    public var stop: QuotaStop
+    public var phase: Phase
+    /// When this phase began.
+    public var since: Date
+    /// When to act next, if nothing happens before.
+    public var due: Date?
+    public var reason: Reason?
+    public var outcome: Outcome?
+    /// The user asked for this one, so the rules that only remind do not apply.
+    public var isApproved = false
+    /// Sends that certainly did not go out.
+    public var attempts = 0
+    /// False when the last send may have gone out.
+    public var mayRetry = true
+    /// From then on, a message that is not in the queue was not sent.
+    public var certainAt: Date?
+    public var queueItem: String?
+    public var wakes = 0
+    /// Questions in a row that could not be answered although the Mac was online.
+    public var failedAsks = 0
+    public var cancellation: Cancellation?
+    /// The newest turn since the stop, seen while a message of ours may still be out.
+    public var newTurn: NewTurn?
+
+    public var id: StopID { stop.id }
+
+    public init(stop: QuotaStop, phase: Phase, since: Date, due: Date? = nil, reason: Reason? = nil) {
+        self.stop = stop
+        self.phase = phase
+        self.since = since
+        self.due = due
+        self.reason = reason
+    }
+
+    public var isActive: Bool { phase != .done }
+
+    /// A message that is on its way has to come back.
+    var isUnwanted: Bool { cancellation != nil || newTurn != nil }
+
+    /// Ours, unless our message is still in the queue.
+    var turnMaybeOurs: NewTurn? { newTurn?.starter == .user ? nil : newTurn }
+
+    /// A message of ours may be in the agent's queue, or on its way there.
+    /// Not to be told from `queueItem`, which is only known when all went well.
+    public var mayHaveMessageOut: Bool {
+        switch phase {
+        case .sending, .verifying, .looking, .queued, .withdrawing:
+            return true
+        case .attention:
+            return reason == .unclear || reason == .queuedNotStarted || reason == .mayStillRun
+        case .waiting, .askingQuota, .checking, .remindOnly, .done:
+            return false
+        }
+    }
+}
+
+/// Everything that has to survive a restart. Saved in `state.json`.
+public struct State: Codable, Equatable, Sendable {
+    public var version = 1
+    public var isPaused = false
+    /// Active records and the finished ones of the last weeks, oldest stop first.
+    public var records: [Record] = []
+    /// By conversation.
+    public var chains: [String: Chain] = [:]
+
+    public init() {}
+
+    /// The last finished ones for the list, newest first.
+    public func recent(_ count: Int = 20) -> [Record] {
+        Array(records.filter { !$0.isActive }.sorted { $0.since > $1.since }.prefix(count))
+    }
+}

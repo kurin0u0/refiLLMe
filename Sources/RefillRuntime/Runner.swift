@@ -1,0 +1,167 @@
+import Foundation
+import RefillCore
+
+/// Carries out what the engine decides: save first, then act, then report back.
+public actor Runner {
+    /// What the interface shows.
+    public struct Snapshot: Equatable, Sendable {
+        public var state: State
+        public var settings: Settings
+        public var holds: [Agent: Hold]
+        public var isWaiting: Bool
+        /// False when the last change could not be written to disk. Tried again until it works.
+        public var isSaved: Bool
+    }
+
+    public struct Hooks: Sendable {
+        public var now: @Sendable () -> Date
+        /// The message for an agent, in the user's language.
+        public var message: @Sendable (Agent) -> String
+        public var notify: @Sendable (Notice) -> Void
+        public var changed: @Sendable (Snapshot) -> Void
+
+        public init(
+            now: @escaping @Sendable () -> Date = { Date() },
+            message: @escaping @Sendable (Agent) -> String,
+            notify: @escaping @Sendable (Notice) -> Void = { _ in },
+            changed: @escaping @Sendable (Snapshot) -> Void = { _ in }
+        ) {
+            self.now = now
+            self.message = message
+            self.notify = notify
+            self.changed = changed
+        }
+    }
+
+    private var engine: Engine
+    private let store: Store
+    private let connectors: [Agent: any AgentConnector]
+    private let hooks: Hooks
+    private var timer: Task<Void, Never>?
+    private var listeners: [Task<Void, Never>] = []
+    private var lastSnapshot: Snapshot?
+    /// What is on disk.
+    private var savedState: State
+    private var savedSettings: Settings
+    private var isSaved = true
+
+    public init(
+        contents: Store.Contents, store: Store, connectors: [any AgentConnector], hooks: Hooks, timing: Timing = Timing()
+    ) {
+        engine = Engine(state: contents.state, settings: contents.settings, timing: timing)
+        savedState = contents.state
+        savedSettings = contents.settings
+        self.store = store
+        self.connectors = Dictionary(uniqueKeysWithValues: connectors.map { ($0.agent, $0) })
+        self.hooks = hooks
+    }
+
+    public var snapshot: Snapshot {
+        var holds: [Agent: Hold] = [:]
+        for agent in Agent.allCases { holds[agent] = engine.hold(for: agent) }
+        return Snapshot(
+            state: engine.state, settings: engine.settings, holds: holds, isWaiting: engine.isWaiting, isSaved: isSaved
+        )
+    }
+
+    /// Picks up the saved list and starts listening to the agents.
+    public func start() {
+        handle(.launched)
+        for connector in connectors.values {
+            listeners.append(Task { [weak self] in
+                for await event in connector.events { await self?.handle(event) }
+            })
+        }
+    }
+
+    public func handle(_ event: Event) {
+        let effects = engine.handle(event, now: hooks.now())
+        save()
+        effects.forEach(perform)
+        setTimer()
+        let new = snapshot
+        if new != lastSnapshot {
+            lastSnapshot = new
+            hooks.changed(new)
+        }
+    }
+
+    /// Whatever could not be written is tried again with the next event.
+    private func save() {
+        isSaved = true
+        if engine.settings != savedSettings {
+            do { try store.save(engine.settings); savedSettings = engine.settings } catch { isSaved = false }
+        }
+        if engine.state != savedState {
+            do { try store.save(engine.state); savedState = engine.state } catch { isSaved = false }
+        }
+    }
+
+    /// Takes back what is still queued. False when something could not be settled in time.
+    public func prepareToQuit(within limit: Duration) async -> Bool {
+        handle(.prepareToQuit)
+        let deadline = ContinuousClock.now + limit
+        while !engine.isSettled, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return isSaved && engine.isSettled && !engine.state.records.contains {
+            $0.phase == .queued || ($0.phase == .attention && $0.reason == .mayStillRun)
+        }
+    }
+
+    public func stop() {
+        timer?.cancel()
+        listeners.forEach { $0.cancel() }
+        listeners = []
+    }
+
+    private func perform(_ effect: Effect) {
+        switch effect {
+        case .notify(let notice):
+            hooks.notify(notice)
+        case .ask(let question):
+            ask(question)
+        case .wake(let id, let conversation, let quietly):
+            guard let connector = connectors[id.agent] else { return }
+            Task { await connector.wake(conversation, quietly: quietly) }
+        }
+    }
+
+    private func ask(_ question: Question) {
+        guard let connector = connectors[question.stop.agent] else { return }
+        let isSaved = isSaved
+        Task {
+            let answer: Answer = switch question.kind {
+            case .quota:
+                .quota(await connector.quota())
+            case .movedOn(let since):
+                .movedOn(await connector.movedOn(question.conversation, from: question.stop.turn, since: since))
+            case .send where !isSaved:
+                // Without a record on disk a crash could lead to a second message, so do not send at all.
+                .sent(.notStarted("the list could not be saved"))
+            case .send:
+                .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation) {
+                    await self.engine.isWanted(question.number)
+                })
+            case .look:
+                .looked(await connector.findQueued(in: question.conversation))
+            case .withdraw(let item):
+                .withdrawn(await connector.withdraw(item, from: question.conversation))
+            }
+            handle(.answer(question.number, answer))
+        }
+    }
+
+    /// Wakes up when the engine next has something to do. Checks the wall clock at least once a
+    /// minute, because the time in between may have been spent asleep.
+    private func setTimer() {
+        timer?.cancel()
+        let due = engine.nextDue()
+        guard due != nil || !isSaved else { return }
+        let seconds = min(max((due ?? .distantFuture).timeIntervalSince(hooks.now()), isSaved ? 0 : 1), isSaved ? 60 : 10)
+        timer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            await self?.handle(.tick)
+        }
+    }
+}
