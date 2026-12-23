@@ -53,7 +53,9 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩�
 
 ## 现在就能帮上忙
 
-你的 Codex 或 Antigravity 因为额度停过吗？[开个 issue](https://github.com/kurin0u0/refiLLMe/issues/new)，贴上 App 版本和报错原文，发之前把项目名和文件路径删掉。
+你的 Codex 或 Antigravity 因为额度停过吗？[填一张简短的反馈](https://github.com/kurin0u0/refiLLMe/issues/new?template=0-limit-report.yml)，写上 App 版本和报错原文，发之前把项目名和文件路径删掉。
+
+想写代码，先看[参与开发](CONTRIBUTING.md)。
 
 ## 名字怎么来的
 

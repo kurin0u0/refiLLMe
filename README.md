@@ -53,7 +53,9 @@ It starts with the two desktop apps on macOS 14 or later, Apple silicon.
 
 ## You can help now
 
-Has a limit ever stopped Codex or Antigravity on you? [Open an issue](https://github.com/kurin0u0/refiLLMe/issues/new) with the app version and the exact error message. Please take out project names and file paths first.
+Has a limit ever stopped Codex or Antigravity on you? [Fill in this short form](https://github.com/kurin0u0/refiLLMe/issues/new?template=0-limit-report.yml) with the app version and the exact error message. Please take out project names and file paths first.
+
+Want to send code? Start with [CONTRIBUTING](CONTRIBUTING.md).
 
 ## About the name
 
