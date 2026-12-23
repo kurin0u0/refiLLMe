@@ -452,6 +452,11 @@ public struct Engine: Sendable {
     private mutating func skip(_ id: StopID, _ now: Date, _ effects: inout [Effect]) {
         guard let index = index(of: id) else { return }
         impatient.remove(id)
+        // One more attempt to take it back. When that fails too, it is only out of sight: until the message
+        // is accounted for, no other one may go to this conversation.
+        if state.records[index].phase == .attention, state.records[index].reason == .mayStillRun {
+            state.records[index].isDismissed = true
+        }
         cancel(index, as: .skipped, now, &effects)
     }
 
@@ -622,6 +627,8 @@ public struct Engine: Sendable {
     private mutating func needsAttention(_ index: Int, _ reason: Reason, _ now: Date, _ effects: inout [Effect]) {
         impatient.remove(state.records[index].id)
         enter(.attention, index, now, due: nil)
+        // Every pause tries to take a stuck message back. No need to say each time that it did not work.
+        guard state.records[index].reason != reason else { return }
         state.records[index].reason = reason
         notify(.needsAttention(reason), state.records[index].stop, &effects)
     }
@@ -643,7 +650,7 @@ public struct Engine: Sendable {
         }
         // The conversation has stopped again since. That stop must not get a message of its own
         // as long as this one may be out there, so the doubt moves on to it.
-        finish(index, .continuedByUser, now)
+        finish(index, record.isDismissed ? .skipped : .continuedByUser, now)
         state.records[newest].queueItem = record.queueItem
         needsAttention(newest, .mayStillRun, now, &effects)
     }

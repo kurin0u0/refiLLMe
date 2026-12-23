@@ -1,0 +1,151 @@
+import Foundation
+
+/// Every text people read, looked up in `Resources/<language>.lproj/Localizable.strings`.
+/// Placeholders are written as `{name}`, so a translator can put them in any order.
+public struct Texts: Sendable {
+    public enum Key: String, CaseIterable, Sendable {
+        // Sections of the panel
+        case sectionAttention = "section.attention"
+        case sectionWaiting = "section.waiting"
+        case sectionReminders = "section.reminders"
+        case sectionRecent = "section.recent"
+        case emptyTitle = "empty.title"
+        case emptyText = "empty.text"
+
+        // Buttons
+        case pauseAll = "button.pauseAll"
+        case resume = "button.resume"
+        case skip = "button.skip"
+        case continueNow = "button.continueNow"
+        case continueAfterReset = "button.continueAfterReset"
+        case dismiss = "button.dismiss"
+        case openConversation = "button.open"
+        case quit = "button.quit"
+        case openHint = "hint.open"
+        case continueNowHint = "hint.continueNow"
+        case skipHint = "hint.skip"
+
+        // About a conversation
+        case agentAndLimit = "row.agentAndLimit"
+        case fiveHour = "limit.fiveHour"
+        case weekly = "limit.weekly"
+        case fullAccessTag = "tag.fullAccess"
+        case continues = "status.continues"
+        case continuesAbout = "status.continuesAbout"
+        case resets = "status.resets"
+        case resetsAbout = "status.resetsAbout"
+        case hasReset = "status.hasReset"
+        case nextInLine = "status.nextInLine"
+        case asking = "status.asking"
+        case sending = "status.sending"
+        case queued = "status.queued"
+        case withdrawing = "status.withdrawing"
+        case heldPaused = "status.paused"
+        case heldOffline = "status.offline"
+        case heldLid = "status.lid"
+        case heldBlocked = "status.blocked"
+        case left = "note.left"
+        case estimate = "note.estimate"
+        case retryAsking = "note.retryAsking"
+        case retrySending = "note.retrySending"
+
+        // How long
+        case daysHours = "time.daysHours"
+        case hoursMinutes = "time.hoursMinutes"
+        case hours = "time.hours"
+        case minutes = "time.minutes"
+
+        // Why
+        case stoppedBeforeSetup = "reason.stoppedBeforeSetup"
+        case unknownOrigin = "reason.unknownOrigin"
+        case weeklyReason = "reason.weekly"
+        case accessUnreadable = "reason.accessUnreadable"
+        case fullAccess = "reason.fullAccess"
+        case tooManyInARow = "reason.tooManyInARow"
+        case turnedAway = "reason.turnedAway"
+        case quotaUnreadable = "reason.quotaUnreadable"
+        case conversationUnreadable = "reason.conversationUnreadable"
+        case sendFailed = "reason.sendFailed"
+        case unclear = "reason.unclear"
+        case queuedNotStarted = "reason.queuedNotStarted"
+        case mayStillRun = "reason.mayStillRun"
+
+        // What became of it
+        case continued = "outcome.continued"
+        case continuedTooLate = "outcome.continuedTooLate"
+        case continuedByUser = "outcome.continuedByUser"
+        case skipped = "outcome.skipped"
+        case tooLate = "outcome.tooLate"
+        case reminded = "outcome.reminded"
+
+        // Above the list
+        case bannerPaused = "banner.paused"
+        case bannerNotSaved = "banner.notSaved"
+        case bannerOffline = "banner.offline"
+        case bannerLid = "banner.lid"
+
+        // The icon, for VoiceOver
+        case iconIdle = "icon.idle"
+        case iconWaiting = "icon.waiting"
+        case iconAttention = "icon.attention"
+
+        // Notifications
+        case noticeWaiting = "notice.waiting"
+        case noticeWaitingAbout = "notice.waitingAbout"
+        case noticeReminding = "notice.reminding"
+        case noticeRemindingReason = "notice.remindingReason"
+        case noticeContinued = "notice.continued"
+        case noticeAttention = "notice.attention"
+        case noticeTooLate = "notice.tooLate"
+        case noticeStillExhausted = "notice.stillExhausted"
+    }
+
+    private let texts: [String: String]
+    private let locale: Locale
+    private let timeZone: TimeZone
+
+    /// - Parameter file: A `Localizable.strings`. Without one the keys themselves are shown.
+    public init(file: URL?, locale: Locale, timeZone: TimeZone = .autoupdatingCurrent) {
+        let read = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }
+        texts = read as? [String: String] ?? [:]
+        self.locale = locale
+        self.timeZone = timeZone
+    }
+
+    public func callAsFunction(_ key: Key, _ values: [String: String] = [:]) -> String {
+        values.reduce(texts[key.rawValue] ?? key.rawValue) { text, value in
+            text.replacingOccurrences(of: "{\(value.key)}", with: value.value)
+        }
+    }
+
+    // MARK: - Times
+
+    /// Only as much as is needed: the time today, with the weekday this week, with the date after that.
+    public func time(_ date: Date, now: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        // `j` is the user's choice of 12 or 24 hours.
+        formatter.setLocalizedDateFormatFromTemplate(days == 0 ? "jmm" : (-6...6).contains(days) ? "EEEjmm" : "MMMdjmm")
+        // Some versions put a narrow space before AM and PM, which many fonts do not have.
+        return formatter.string(from: date).replacingOccurrences(of: "\u{202F}", with: " ")
+    }
+
+    /// Rounded up, so that it does not say zero while there is still something left.
+    public func duration(_ seconds: TimeInterval) -> String {
+        let minutes = max(1, Int((seconds / 60).rounded(.up)))
+        switch minutes {
+        case ..<60: return self(.minutes, ["minutes": String(minutes)])
+        case ..<(24 * 60):
+            let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
+            return rest == 0 ? self(.hours, ["hours": String(hours)]) : self(.hoursMinutes, ["hours": String(hours), "minutes": String(rest)])
+        default:
+            let hours = minutes / 60
+            return self(.daysHours, ["days": String(hours / 24), "hours": String(hours % 24)])
+        }
+    }
+}

@@ -289,15 +289,16 @@ private struct World {
                     later(.answer(number, .looked(.unreadable("x"))), within: 5)
                     // Then a turn that a queued message started is taken for ours. When it was the user's, ours is
                     // out of sight: it runs once more, but nothing is sent again for it.
-                    if conversations[key]?.lastTurn?.starter == .queue, let index = conversations[key]?.queue.firstIndex(where: { $0.stop != nil }) {
-                        conversations[key]?.queue[index].stop = nil
-                    }
+                    if conversations[key]?.lastTurn?.starter == .queue { loseSight(of: key) }
                     return
                 }
                 let item = conversations[key]?.ours.first
                 later(.answer(number, .looked(item.map { .found(item: $0) } ?? .missing)), within: 1)
             case .withdraw(let item):
-                if isBroken { later(.answer(number, .withdrawn(.failed("x"))), within: 5); return }
+                if isBroken {
+                    later(.answer(number, .withdrawn(.failed("x"))), within: 5)
+                    return
+                }
                 let index = conversations[key]?.queue.firstIndex { $0.stop != nil && (item == nil || $0.item == item) }
                 if let index, let stop = conversations[key]?.queue.remove(at: index).stop { entered[stop, default: 0] -= 1 }
                 later(.answer(number, .withdrawn(index == nil ? .gone : .withdrawn)), within: 1)
@@ -307,6 +308,12 @@ private struct World {
         case .notify:
             break
         }
+    }
+
+    /// Our message stays in the queue, and from now on it counts as one of the user's.
+    mutating func loseSight(of key: String) {
+        guard let index = conversations[key]?.queue.firstIndex(where: { $0.stop != nil }) else { return }
+        conversations[key]?.queue[index].stop = nil
     }
 
     mutating func enter(_ item: String, _ id: StopID, _ key: String) {

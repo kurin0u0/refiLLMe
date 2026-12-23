@@ -464,6 +464,83 @@ private let t2 = StopID.turn("t2")
         #expect(bench.notices.last == .needsAttention(.mayStillRun))
     }
 
+    @Test("E11: once told that it may still run, the user is not told again and can put it aside")
+    func dismissed() {
+        var bench = queued()
+        bench.on(.setPaused(true))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        #expect(bench.notices.last == .needsAttention(.mayStillRun))
+        bench.on(.setPaused(false))
+        bench.on(.setPaused(true))
+        #expect(bench.on(.withdrawn(t1, .failed("no such method"))) == [])
+        #expect(bench.reason(t1) == .mayStillRun)
+
+        #expect(bench.on(.skip(t1)) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        #expect(bench.on(.withdrawn(t1, .failed("no such method"))) == [])
+        #expect(bench.engine.record(t1)?.isPending == false)
+        #expect(bench.engine.state.recent().map(\.id) == [t1])
+
+        // When it does run after all, that is news again.
+        bench.on(.turn("t2", at: bench.now))
+        bench.on(.looked(t1, .missing))
+        #expect(bench.outcome(t1) == .continued)
+        #expect(bench.notices.last == .continued)
+    }
+
+    @Test("E11: put aside, it still keeps a second message away, even a month later")
+    func dismissedLongAgo() {
+        var bench = queued()
+        bench.on(.skip(t1))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        bench.on(.skip(t1))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        bench.wait(31 * 86400)
+        bench.on(.stopped(.sample("t2", at: bench.now, resetsIn: 7200)))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        #expect(bench.reason(t2) == .mayStillRun)
+        bench.wait(9000)
+        #expect(bench.sends(t2) == 0)
+    }
+
+    @Test("E11: put aside, it still keeps a second message away from the conversation", arguments: [false, true])
+    func dismissedThenStoppedAgain(isStoppedFirst: Bool) {
+        var bench = queued()
+        bench.on(.skip(t1))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        bench.on(.skip(t1))
+        let second = QuotaStop.sample("t2", at: bench.now + 5, resetsIn: 7200)
+        if isStoppedFirst {
+            // While the last attempt to take it back is still under way.
+            bench.wait(6)
+            bench.on(.stopped(second))
+        } else {
+            bench.on(.withdrawn(t1, .failed("no such method")))
+            bench.wait(6)
+            #expect(bench.on(.stopped(second)).contains(.withdraw(t1, conversation: "c1", item: "q1")))
+        }
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        #expect(bench.outcome(t1) == .skipped)
+        #expect(bench.reason(t2) == .mayStillRun)
+        #expect(bench.notices.last == .needsAttention(.mayStillRun))
+        bench.wait(9000)
+        #expect(bench.sends(t2) == 0)
+    }
+
+    @Test("E11: put aside and then taken back after all, so the next stop is continued as usual")
+    func dismissedThenTakenBack() {
+        var bench = queued()
+        bench.on(.skip(t1))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        bench.on(.skip(t1))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        bench.wait(6)
+        bench.on(.stopped(.sample("t2", at: bench.now, resetsIn: 7200)))
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.outcome(t1) == .skipped)
+        bench.reachSending(t2)
+        #expect(bench.sends(t2) == 1)
+    }
+
     @Test("E11: already taken by the agent: its turn follows, or the user is told")
     func alreadyGone() {
         var bench = queued()

@@ -1,9 +1,12 @@
 import AppKit
 import RefillCore
+import RefillPanel
+import RefillRuntime
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var statusItem: NSStatusItem?
+    private var model: AppModel?
+    private var statusItem: StatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let command = DeveloperCommand(arguments: CommandLine.arguments) {
@@ -13,19 +16,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        showStatusItem()
-    }
-
-    private func showStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "cup.and.saucer", accessibilityDescription: AppInfo.name)
-        let menu = NSMenu()
-        menu.addItem(
-            withTitle: NSLocalizedString("menu.quit", comment: "Quits the app"),
-            action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "q"
-        )
-        item.menu = menu
-        statusItem = item
+        let model = AppModel(texts: .current)
+        self.model = model
+        statusItem = StatusItem(model: model)
+        Task {
+            do {
+                try await model.start(folder: .applicationSupportDirectory.appending(path: AppInfo.name, directoryHint: .isDirectory))
+            } catch {
+                // Another copy is running, or the list belongs to a newer version. Either way this one must not touch it.
+                NSApp.terminate(nil)
+            }
+        }
     }
 }

@@ -11,6 +11,17 @@ public actor Runner {
         public var isWaiting: Bool
         /// False when the last change could not be written to disk. Tried again until it works.
         public var isSaved: Bool
+
+        public init(
+            state: State = State(), settings: Settings = Settings(), holds: [Agent: Hold] = [:], isWaiting: Bool = false,
+            isSaved: Bool = true
+        ) {
+            self.state = state
+            self.settings = settings
+            self.holds = holds
+            self.isWaiting = isWaiting
+            self.isSaved = isSaved
+        }
     }
 
     public struct Hooks: Sendable {
@@ -105,7 +116,7 @@ public actor Runner {
             try? await Task.sleep(for: .milliseconds(50))
         }
         return isSaved && engine.isSettled && !engine.state.records.contains {
-            $0.phase == .queued || ($0.phase == .attention && $0.reason == .mayStillRun)
+            $0.isPending && ($0.phase == .queued || ($0.phase == .attention && $0.reason == .mayStillRun))
         }
     }
 

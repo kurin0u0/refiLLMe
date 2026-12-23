@@ -50,6 +50,13 @@ public struct Chain: Codable, Equatable, Sendable {
         self.turnedAway = turnedAway
     }
 
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(startedTurn: try values.decode(String.self, forKey: .startedTurn), continuedAt: try values.decode(Date.self, forKey: .continuedAt))
+        try values.read(&inARow, .inARow)
+        try values.read(&turnedAway, .turnedAway)
+    }
+
     /// Our message has continued this stop with a new turn. Any other turn in between starts the count again.
     init(_ turn: NewTurn, continuing stop: QuotaStop, after earlier: Chain?, timing: Timing) {
         let earlier = earlier?.startedTurn == stop.id.turn ? earlier : nil

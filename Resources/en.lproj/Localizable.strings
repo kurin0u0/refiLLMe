@@ -1,1 +1,96 @@
-"menu.quit" = "Quit refiLLMe";
+/* Words in braces are replaced. Keep them as they are. */
+
+/* Sections of the panel */
+"section.attention" = "Needs you";
+"section.waiting" = "Waiting";
+"section.reminders" = "Not continued automatically";
+"section.recent" = "Recent";
+"empty.title" = "Nothing is waiting";
+"empty.text" = "When a Codex conversation stops at its usage limit, it shows up here by itself.";
+
+/* Buttons */
+"button.pauseAll" = "Pause All";
+"button.resume" = "Resume";
+"button.skip" = "Skip This Time";
+"button.continueNow" = "Continue Now";
+"button.continueAfterReset" = "Continue After Reset";
+"button.dismiss" = "Dismiss";
+"button.open" = "Open Conversation";
+"button.quit" = "Quit";
+"hint.open" = "Open this conversation";
+"hint.continueNow" = "First checks that nothing was sent yet and that there is quota, then sends";
+"hint.skip" = "Only this once. Next time it continues as usual";
+
+/* A conversation */
+"row.agentAndLimit" = "{agent}, {limit}";
+"limit.fiveHour" = "5-hour limit";
+"limit.weekly" = "weekly limit";
+"tag.fullAccess" = "Full access";
+"status.continues" = "Continues {time}";
+"status.continuesAbout" = "Continues about {time}";
+"status.resets" = "Resets {time}";
+"status.resetsAbout" = "Resets about {time}";
+"status.hasReset" = "Has reset";
+"status.nextInLine" = "Next in line";
+"status.asking" = "Checking the quota";
+"status.sending" = "Continuing";
+"status.queued" = "Queued, about to start";
+"status.withdrawing" = "Taking it back";
+"status.paused" = "Paused";
+"status.offline" = "Waiting for the network";
+"status.lid" = "Waiting for power or an open lid";
+"status.blocked" = "On hold";
+"note.left" = "in {left}";
+"note.estimate" = "Estimated";
+"note.retryAsking" = "No answer yet, asking again in {left}";
+"note.retrySending" = "Not sent, trying again in {left}";
+
+/* How long */
+"time.daysHours" = "{days} d {hours} h";
+"time.hoursMinutes" = "{hours} h {minutes} min";
+"time.hours" = "{hours} h";
+"time.minutes" = "{minutes} min";
+
+/* Reasons. They are used inside notifications too, so there is no full stop. */
+"reason.stoppedBeforeSetup" = "It stopped before refiLLMe was set up";
+"reason.unknownOrigin" = "It is not clear which program started this conversation";
+"reason.weekly" = "The weekly limit is used up";
+"reason.accessUnreadable" = "Its permissions cannot be read";
+"reason.fullAccess" = "This conversation has full access";
+"reason.tooManyInARow" = "Already continued {count} times in a row";
+"reason.turnedAway" = "It hit the limit again right after continuing, {count} times in a row";
+"reason.quotaUnreadable" = "The quota cannot be read";
+"reason.conversationUnreadable" = "The state of this conversation cannot be read";
+"reason.sendFailed" = "The message could not be sent, after {count} tries";
+"reason.unclear" = "It is not certain that the message went out, so it was not sent again";
+"reason.queuedNotStarted" = "Queued. Open the conversation to start it";
+"reason.mayStillRun" = "The message could not be taken back and may still run";
+
+/* What became of it */
+"outcome.continued" = "Continued {time}";
+"outcome.continuedTooLate" = "Continued {time}, too late to stop";
+"outcome.continuedByUser" = "You continued it";
+"outcome.skipped" = "Skipped";
+"outcome.tooLate" = "Too long after the reset";
+"outcome.reminded" = "Only reminded";
+
+/* Above the list */
+"banner.paused" = "Everything is paused. Nothing is sent.";
+"banner.notSaved" = "The list cannot be saved, so nothing is sent. Is the disk full?";
+"banner.offline" = "No network. It goes on once the connection is back.";
+"banner.lid" = "The lid is closed and there is no power, so nothing is sent.";
+
+/* The icon, for VoiceOver */
+"icon.idle" = "refiLLMe, nothing is waiting";
+"icon.waiting" = "refiLLMe, waiting: {count}";
+"icon.attention" = "refiLLMe needs you";
+
+/* Notifications. The title is the name of the conversation, the subtitle is Codex. */
+"notice.waiting" = "The {limit} is used up. This continues by itself at {time}.";
+"notice.waitingAbout" = "The {limit} is used up. This continues by itself at about {time}.";
+"notice.reminding" = "The {limit} is used up and resets at {time}. This does not continue by itself.";
+"notice.remindingReason" = "The {limit} is used up and resets at {time}. {reason}, so this does not continue by itself.";
+"notice.continued" = "The quota is back, and this has been continued.";
+"notice.attention" = "{reason}.";
+"notice.tooLate" = "More than {hours} hours have passed since the reset, so this was not continued.";
+"notice.stillExhausted" = "There is no quota yet. {left} to go.";
