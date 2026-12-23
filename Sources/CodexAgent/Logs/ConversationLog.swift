@@ -9,6 +9,7 @@ struct ConversationLog: Sendable {
     private(set) var last: TurnMark?
     /// The newest quota figures. Codex also writes lines without figures, which say nothing.
     private(set) var windows: [LimitWindow] = []
+    /// What the newest turn may do. Never taken from an earlier turn: the user can change it in between.
     private(set) var access: Access = .unreadable
     private var next: UInt64 = 0
 
@@ -35,13 +36,18 @@ struct ConversationLog: Sendable {
             switch kind {
             case .turnStarted, .turnCompleted, .turnAborted:
                 guard var mark = LogParser.turn(data, kind: kind) else { return }
-                if let known = last, known.id == mark.id { mark.takeBeginning(from: known) }
+                if let known = last, known.id == mark.id {
+                    mark.takeBeginning(from: known)
+                } else {
+                    access = .unreadable
+                }
                 last = mark
             case .tokenCount:
                 let found = LogParser.windows(data)
                 if !found.isEmpty { windows = found }
             case .turnContext:
-                access = LogParser.access(data)
+                let context = LogParser.context(data)
+                if context.turn == nil || context.turn == last?.id { access = context.access }
             }
         }
         // The figures for this stop were written before we started listening.
@@ -50,12 +56,12 @@ struct ConversationLog: Sendable {
 
     private mutating func readBackward(_ scanner: LineScanner) throws {
         var end: UInt64?
-        var needsAccess = true
         var needsStart = true
         let limit = scanner.size > Self.farthestBack ? scanner.size - Self.farthestBack : 0
         var mark: TurnMark?
         var newestWindows: [LimitWindow] = []
-        var newestAccess = Access.unreadable
+        /// Down to the start of the newest turn, newest first.
+        var contexts: [(turn: String?, access: Access)] = []
 
         try scanner.backward(from: limit, to: scanner.size) { line in
             if end == nil { end = line.offset + UInt64(line.length) + 1 }
@@ -72,19 +78,18 @@ struct ConversationLog: Sendable {
                 }
             case .tokenCount where newestWindows.isEmpty:
                 newestWindows = LogParser.windows(try scanner.whole(line))
-            case .turnContext where needsAccess:
-                newestAccess = LogParser.access(try scanner.whole(line))
-                needsAccess = false
+            case .turnContext where mark == nil || needsStart:
+                contexts.append(LogParser.context(try scanner.whole(line)))
             case .tokenCount, .turnContext:
                 break
             }
             // The quota figures only matter for a stop, and can be from an earlier turn.
             let needsWindows = newestWindows.isEmpty && mark?.end == .outOfQuota
-            return mark == nil || needsStart || needsAccess || needsWindows
+            return mark == nil || needsStart || needsWindows
         }
         last = mark
         windows = newestWindows
-        access = newestAccess
+        access = contexts.first { $0.turn == nil || $0.turn == mark?.id }?.access ?? .unreadable
         next = end ?? 0
     }
 

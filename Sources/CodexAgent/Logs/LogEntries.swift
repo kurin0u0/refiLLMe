@@ -135,6 +135,7 @@ struct TurnPayload: Decodable {
 struct ContextPayload: Decodable {
     struct Typed: Decodable { var type: String? }
 
+    var turn_id: String?
     var sandbox_policy: Typed?
     var permission_profile: Typed?
     var approval_policy: Approval?
@@ -233,8 +234,10 @@ enum LogParser {
         (try? JSONDecoder().decode(Line<TokenPayload>.self, from: data))?.payload.windows ?? []
     }
 
-    static func access(_ data: Data) -> Access {
-        (try? JSONDecoder().decode(Line<ContextPayload>.self, from: data))?.payload.access ?? .unreadable
+    /// Which turn it is about, when it says so, and what that turn may do.
+    static func context(_ data: Data) -> (turn: String?, access: Access) {
+        let payload = (try? JSONDecoder().decode(Line<ContextPayload>.self, from: data))?.payload
+        return (payload?.turn_id, payload?.access ?? .unreadable)
     }
 
     /// `2026-12-23T17:13:02.845Z`
