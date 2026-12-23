@@ -17,3 +17,4 @@
 - 变更：PRD 和 README 写进 12 月 23 日在 Mac 上的实测结果，新增 AC 3.8（#1）
 - 新增：从 [CharADEs](https://github.com/kurin0u0/CharADEs) 搬来的[多 Agent 协作流程](docs/00-workflow/collaboration-process-opus.md)、[参与开发](CONTRIBUTING.md)、PR 和 Issue 模板，给所有人用的额度中断反馈表，CI 的 `repo-hygiene` 检查（#2）
 - 新增：[Codex 自动继续的技术方案](docs/02-design/backend/codex-auto-continue-proposal-opus.md)和[节点文档](docs/codex-auto-continue/spec-opus.md)：规格、验收表、测试清单、设计、接口、三条技术决策（#3，节点 codex-auto-continue）
+- 新增：App 骨架：Swift Package、打包脚本、中英文文案文件，CI 里编译、测试、打包，并在 GitHub 的 Mac 机器上试通知和开机自启（#4，节点 codex-auto-continue）
