@@ -5,6 +5,7 @@ import SwiftUI
 /// The first thing people see. One page, and nothing is sent before `Start`.
 struct SetupView: View {
     let model: AppModel
+    var highest: CGFloat?
     let finished: () -> Void
     @SwiftUI.State private var opensAtLogin = true
 
@@ -33,7 +34,7 @@ struct SetupView: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .fixedSize(horizontal: false, vertical: true)
+            .scrollsIfNeeded()
             HStack {
                 Spacer()
                 Button(texts(.setupStart)) {
@@ -47,5 +48,6 @@ struct SetupView: View {
             .padding(.bottom, 20)
         }
         .frame(width: 500)
+        .frame(maxHeight: highest ?? AppWindow.highestContent)
     }
 }

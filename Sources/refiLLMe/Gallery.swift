@@ -21,7 +21,8 @@ enum Gallery {
         save(join(panels), to: folder.appending(path: "panels.png"))
 
         let first = AppModel(texts: Texts(language: "zh-Hans"), health: crowded)
-        var windows = [await picture(of: SetupView(model: first) {}, .aqua)]
+        // The second one as on a small screen.
+        var windows = [await picture(of: SetupView(model: first) {}, .aqua), await picture(of: SetupView(model: first, highest: 560) {}, .aqua)]
         for (language, appearance) in [("zh-Hans", NSAppearance.Name.aqua), ("en", .darkAqua)] {
             let model = AppModel(texts: Texts(language: language), snapshot: Runner.Snapshot(settings: chosen), health: healthy)
             windows.append(await picture(of: SettingsView(model: model), appearance))

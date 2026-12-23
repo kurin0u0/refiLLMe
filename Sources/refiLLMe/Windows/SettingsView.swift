@@ -46,8 +46,9 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
+        .scrollsIfNeeded()
         .frame(width: 500)
+        .frame(maxHeight: AppWindow.highestContent)
     }
 
     private func setting<Value: Sendable>(_ path: WritableKeyPath<RefillCore.Settings, Value> & Sendable) -> Binding<Value> {
