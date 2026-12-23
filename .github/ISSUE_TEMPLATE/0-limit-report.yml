@@ -1,0 +1,40 @@
+name: Report a limit stop · 反馈一次额度中断
+description: Codex or Antigravity stopped because a usage limit ran out. 因为额度用完停下来了。
+title: "[Limit] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks, this is the most useful thing you can send. **Take out project names, file paths, conversation IDs and account details first**, and please don't attach whole session logs.
+
+        谢谢，这是现在最有用的反馈。**发之前先去掉项目名、文件路径、对话 ID 和账号信息**，不要贴整份会话日志。
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app? · 哪个 App？
+      options:
+        - Codex desktop · Codex 桌面版
+        - Antigravity desktop · Antigravity 桌面版
+        - Codex CLI or editor · Codex 命令行版或编辑器版
+        - Antigravity CLI or editor · Antigravity 命令行版或编辑器版
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version and plan · App 版本和套餐
+      placeholder: "26.1218.42203, ChatGPT Plus"
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: Exact error message · 报错原文
+      description: Copy the text exactly as shown, including the reset time. 照原样复制，包括几点重置。
+    validations:
+      required: true
+  - type: textarea
+    id: after
+    attributes:
+      label: What happened after the reset? · 重置以后怎么样了？
+      description: Did it stay stopped, or did something continue it? 一直停着，还是自己接着做了？

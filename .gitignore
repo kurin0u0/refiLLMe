@@ -1,7 +1,10 @@
 # Real session logs and local state contain private conversations: never commit them
 *.jsonl
+*.jsonl.zst
 *.log
 state.json
+# Made-up or anonymised samples for tests
+!**/Fixtures/**/*.jsonl
 
 # Credentials and signing files
 .env
@@ -26,6 +29,10 @@ xcuserdata/
 *.app
 *.dmg
 *.zip
+
+# Python tools
+__pycache__/
+*.py[cod]
 
 # Editors and system files
 .idea/

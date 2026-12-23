@@ -1,0 +1,81 @@
+name: 内部 · 派活单
+description: Claude 定好契约后拆出的单，一单一分支，一两天内合
+title: "[单] "
+body:
+  - type: input
+    id: requirement
+    attributes:
+      label: 所属需求和节点
+      description: 例如 #12，docs/codex-auto-continue/
+    validations:
+      required: true
+  - type: dropdown
+    id: owner
+    attributes:
+      label: 负责人
+      description: 按目录派，代码目录定下来以前先按模块派。DeepSeek 接手时不改这里，在评论里说明
+      options:
+        - Claude（技术负责人、前端）
+        - Gemini（数据、评测）
+        - ChatGPT（后端、算法）
+        - Grok（运维）
+    validations:
+      required: true
+  - type: input
+    id: paths
+    attributes:
+      label: 涉及目录
+      description: 例如 docs/02-design/frontend/
+  - type: textarea
+    id: task
+    attributes:
+      label: 要做什么
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 完成标准
+      description: 对应节点 AC 的哪几条，要加哪些测试
+  - type: dropdown
+    id: risk
+    attributes:
+      label: 风险等级
+      description: 高风险的单需要审阅方二。选了高风险，在下一项勾上碰到的类别
+      options:
+        - 普通
+        - 高风险
+    validations:
+      required: true
+  - type: checkboxes
+    id: risk-areas
+    attributes:
+      label: 高风险类别（可多选，普通的单不勾）
+      options:
+        - label: 接口（Codex 日志和 Antigravity 报错的字段、codex queue 和 agentapi 的用法、App 和插件之间的消息、错误码）
+        - label: 数据（等待列表、设置和历史记录的存储结构、迁移、评测集口径、标注规则）
+        - label: 权限（「完全访问」对话的处理、读哪些文件夹、登录启动项、插件的安装和卸载、签名和密钥）
+        - label: 算法（判断中断和额度种类、算重置时间、确认额度恢复、防止重复发送和重试）
+  - type: checkboxes
+    id: dangerous
+    attributes:
+      label: 高危操作（发布时要 Owner 手动批准）
+      options:
+        - label: 改库（改用户本机记录的格式）
+        - label: 动防火墙（让 App 联网、开端口、绕过系统的安全检查）
+        - label: 删数据（删用户的记录，或者改动 Codex、Antigravity 自己的文件）
+  - type: input
+    id: flag
+    attributes:
+      label: 功能开关
+      description: 一两天做不完的功能先藏在开关后面，写开关名；没有就留空
+  - type: input
+    id: branch
+    attributes:
+      label: 分支名
+      description: type/topic-模型名，例如 feat/12-waiting-list-opus
+  - type: input
+    id: depends
+    attributes:
+      label: 依赖
+      description: 先要合进 main 的单，例如 #40
