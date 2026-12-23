@@ -36,7 +36,7 @@ struct OneConversationTests {
         _ = reader.scan(now: later)
         #expect(reader.stops == [LoggedStop(
             turn: "t1", conversation: "a", stoppedAt: start + 60,
-            limit: .init(window: .fiveHour, resetsAt: start + 3 * 3600),
+            limit: .init(window: .fiveHour, resetsAt: start + 3 * 3600, isCertain: false),
             access: .limited, originIsKnown: true, folder: "/tmp/made-up/garden"
         )])
     }
@@ -50,7 +50,7 @@ struct OneConversationTests {
         ])
         var reader = fake.reader()
         _ = reader.scan(now: later)
-        #expect(reader.stops.first?.limit == .init(window: .fiveHour, resetsAt: start + 3 * 3600))
+        #expect(reader.stops.first?.limit == .init(window: .fiveHour, resetsAt: start + 3 * 3600, isCertain: false))
     }
 
     @Test("Figures can be from an earlier turn, or missing")

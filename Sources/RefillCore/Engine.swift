@@ -94,11 +94,16 @@ public struct Engine: Sendable {
     /// Records whose "continue now" is still waiting for an answer.
     private var impatient: Set<StopID> = []
     private var isQuitting = false
+    private let timing: Timing
 
-    public init(state: State = State(), settings: Settings = Settings(), surroundings: Surroundings = Surroundings()) {
+    public init(
+        state: State = State(), settings: Settings = Settings(), surroundings: Surroundings = Surroundings(),
+        timing: Timing = Timing()
+    ) {
         self.state = state
         self.settings = settings
         self.surroundings = surroundings
+        self.timing = timing
     }
 
     public mutating func handle(_ event: Event, now: Date) -> [Effect] {
@@ -204,7 +209,7 @@ public struct Engine: Sendable {
         }
 
         if var chain = state.chains[stop.conversation], chain.startedTurn == stop.id.turn {
-            let wasQuick = stop.stoppedAt.timeIntervalSince(chain.continuedAt) < Timing.turnedAway
+            let wasQuick = stop.stoppedAt.timeIntervalSince(chain.continuedAt) < timing.turnedAway
             chain.turnedAway = wasQuick ? chain.turnedAway + 1 : 0
             state.chains[stop.conversation] = chain
         } else {
@@ -308,7 +313,7 @@ public struct Engine: Sendable {
         switch answer {
         case .available:
             state.records[index].troubleSince = nil
-            enter(.checking, index, now, due: now + Timing.answerLimit)
+            enter(.checking, index, now, due: now + timing.answerLimit)
             let stop = state.records[index].stop
             effects.append(.askMovedOn(id, conversation: stop.conversation, since: stop.stoppedAt))
         case .exhausted(let window, let resetsAt):
@@ -322,7 +327,7 @@ public struct Engine: Sendable {
             }
             // Approval was for a wait of hours, not of days.
             if becameWeekly { state.records[index].isApproved = false }
-            enter(.waiting, index, now, due: max(resetsAt + Timing.afterReset, now + Timing.askAgain))
+            enter(.waiting, index, now, due: max(resetsAt + timing.afterReset, now + timing.askAgain))
             reconsider(index, now)
             if state.records[index].phase == .remindOnly, let reason = state.records[index].reason {
                 notify(.onlyReminding(reason), state.records[index].stop, &effects)
@@ -353,7 +358,7 @@ public struct Engine: Sendable {
                 }
                 return
             }
-            enter(.sending, index, now, due: now + Timing.answerLimit)
+            enter(.sending, index, now, due: now + timing.answerLimit)
             effects.append(.send(id, conversation: state.records[index].stop.conversation))
         }
     }
@@ -367,10 +372,10 @@ public struct Engine: Sendable {
             wasNotSent(index, now, &effects)
         case .failed:
             state.records[index].mayRetry = true
-            enter(.verifying, index, now, due: now + Timing.beforeLooking)
+            enter(.verifying, index, now, due: now + timing.beforeLooking)
         case .unclear:
             state.records[index].mayRetry = false
-            enter(.verifying, index, now, due: now + Timing.beforeLooking)
+            enter(.verifying, index, now, due: now + timing.beforeLooking)
         }
     }
 
@@ -396,7 +401,7 @@ public struct Engine: Sendable {
         case .gone:
             // Taken a moment ago. Its turn should show up any second; no more waking.
             state.records[index].wakes = 2
-            enter(.queued, index, now, due: now + Timing.afterWake)
+            enter(.queued, index, now, due: now + timing.afterWake)
         case .failed:
             needsAttention(index, .mayStillRun, now, &effects)
         }
@@ -471,12 +476,12 @@ public struct Engine: Sendable {
             case .sending:
                 // It was on its way when the app went down. Nobody knows, so never again.
                 state.records[index].mayRetry = false
-                enter(.verifying, index, now, due: now + Timing.beforeLooking)
+                enter(.verifying, index, now, due: now + timing.beforeLooking)
             case .looking:
                 enter(.verifying, index, now, due: now)
             case .withdrawing:
                 let record = state.records[index]
-                enter(.withdrawing, index, now, due: now + Timing.answerLimit)
+                enter(.withdrawing, index, now, due: now + timing.answerLimit)
                 effects.append(.withdraw(record.id, conversation: record.stop.conversation, item: record.queueItem))
             case .waiting, .verifying, .queued, .remindOnly, .attention, .done:
                 break
@@ -497,7 +502,7 @@ public struct Engine: Sendable {
             case .sending:
                 sent(record.id, .unclear("no answer"), now, &effects)
             case .verifying:
-                enter(.looking, index, now, due: now + Timing.answerLimit)
+                enter(.looking, index, now, due: now + timing.answerLimit)
                 effects.append(.look(record.id, conversation: record.stop.conversation))
             case .looking:
                 looked(record.id, .unreadable("no answer"), now, &effects)
@@ -528,7 +533,7 @@ public struct Engine: Sendable {
                   return record.id.agent == agent && record.phase == .waiting && due <= now
               })
         else { return }
-        enter(.askingQuota, index, now, due: now + Timing.answerLimit)
+        enter(.askingQuota, index, now, due: now + timing.answerLimit)
         effects.append(.askQuota(agent))
     }
 
@@ -540,7 +545,7 @@ public struct Engine: Sendable {
             return
         }
         state.records[index].wakes += 1
-        state.records[index].due = now + Timing.afterWake
+        state.records[index].due = now + timing.afterWake
         effects.append(.wake(record.id, conversation: record.stop.conversation, quietly: record.wakes == 0))
     }
 
@@ -573,7 +578,7 @@ public struct Engine: Sendable {
             takeBack(index, now, &effects)
         } else {
             state.records[index].wakes = 0
-            enter(.queued, index, now, due: now + Timing.beforeQuietWake)
+            enter(.queued, index, now, due: now + timing.beforeQuietWake)
         }
     }
 
@@ -583,12 +588,12 @@ public struct Engine: Sendable {
             return
         }
         state.records[index].attempts += 1
-        if state.records[index].attempts >= Timing.maxAttempts {
+        if state.records[index].attempts >= Count.maxAttempts {
             needsAttention(index, .sendFailed, now, &effects)
         } else {
             // Someone who just asked for it should not wait another five minutes.
             let isImpatient = impatient.contains(state.records[index].id)
-            enter(.waiting, index, now, due: isImpatient ? now : now + Timing.retry)
+            enter(.waiting, index, now, due: isImpatient ? now : now + timing.retry)
         }
     }
 
@@ -619,7 +624,7 @@ public struct Engine: Sendable {
 
     private mutating func takeBack(_ index: Int, _ now: Date, _ effects: inout [Effect]) {
         let record = state.records[index]
-        enter(.withdrawing, index, now, due: now + Timing.answerLimit)
+        enter(.withdrawing, index, now, due: now + timing.answerLimit)
         effects.append(.withdraw(record.id, conversation: record.stop.conversation, item: record.queueItem))
     }
 
@@ -639,15 +644,15 @@ public struct Engine: Sendable {
     private mutating func couldNotAsk(_ index: Int, _ reason: Reason, _ now: Date, _ effects: inout [Effect]) {
         guard surroundings.isOnline else {
             state.records[index].troubleSince = nil
-            enter(.waiting, index, now, due: now + Timing.askAgain)
+            enter(.waiting, index, now, due: now + timing.askAgain)
             return
         }
         let since = state.records[index].troubleSince ?? now
         state.records[index].troubleSince = since
-        if now.timeIntervalSince(since) >= Timing.giveUpAsking {
+        if now.timeIntervalSince(since) >= timing.giveUpAsking {
             needsAttention(index, reason, now, &effects)
         } else {
-            enter(.waiting, index, now, due: now + Timing.askAgain)
+            enter(.waiting, index, now, due: now + timing.askAgain)
         }
     }
 
@@ -678,7 +683,7 @@ public struct Engine: Sendable {
         state.records.firstIndex { $0.isActive && $0.id.agent == agent && $0.stop.conversation == conversation }
     }
 
-    private func afterReset(_ stop: QuotaStop) -> Date { stop.resetsAt + Timing.afterReset }
+    private func afterReset(_ stop: QuotaStop) -> Date { stop.resetsAt + timing.afterReset }
 
     private func latest(for stop: QuotaStop) -> Date { stop.resetsAt + TimeInterval(settings.maxHoursLate) * 3600 }
 
@@ -694,8 +699,8 @@ public struct Engine: Sendable {
 
     private mutating func forgetOldRecords() {
         let finished = state.records.filter { !$0.isActive }.sorted { $0.since < $1.since }
-        guard finished.count > Timing.finishedToKeep else { return }
-        let old = Set(finished.dropLast(Timing.finishedToKeep).map(\.id))
+        guard finished.count > Count.finishedToKeep else { return }
+        let old = Set(finished.dropLast(Count.finishedToKeep).map(\.id))
         state.records.removeAll { old.contains($0.id) }
     }
 }

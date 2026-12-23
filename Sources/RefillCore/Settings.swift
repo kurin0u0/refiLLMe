@@ -47,27 +47,33 @@ public struct Settings: Codable, Equatable, Sendable {
     }
 }
 
-/// Waiting times. Kept in one place so tests can name them.
-public enum Timing {
+/// Waiting times. Tests with a real Codex use shorter ones.
+public struct Timing: Equatable, Sendable {
     /// Extra wait after the reported reset, to stay clear of the edge.
-    public static let afterReset: TimeInterval = 60
+    public var afterReset: TimeInterval = 60
     /// Ask again this long after a question went unanswered.
-    public static let askAgain: TimeInterval = 60
+    public var askAgain: TimeInterval = 60
     /// Give up on the quota after this long online without an answer.
-    public static let giveUpAsking: TimeInterval = 20 * 60
+    public var giveUpAsking: TimeInterval = 20 * 60
     /// Let a failed command settle before looking for its message.
-    public static let beforeLooking: TimeInterval = 30
+    public var beforeLooking: TimeInterval = 30
     /// Codex looks at its queue every 10 seconds.
-    public static let beforeQuietWake: TimeInterval = 20
-    public static let afterWake: TimeInterval = 40
-    public static let retry: TimeInterval = 5 * 60
-    public static let maxAttempts = 5
+    public var beforeQuietWake: TimeInterval = 20
+    public var afterWake: TimeInterval = 40
+    public var retry: TimeInterval = 5 * 60
     /// Stopped again within this long after continuing counts as turned away at the door.
-    public static let turnedAway: TimeInterval = 5 * 60
-    public static let maxTurnedAway = 3
+    public var turnedAway: TimeInterval = 5 * 60
     /// An answer that takes longer than this is not coming.
-    public static let answerLimit: TimeInterval = 180
+    public var answerLimit: TimeInterval = 180
     /// Keep the Mac awake for a continued turn, but not for ever.
-    public static let maxRunning: TimeInterval = 6 * 3600
+    public var maxRunning: TimeInterval = 6 * 3600
+
+    public init() {}
+}
+
+/// How often something may happen.
+public enum Count {
+    public static let maxAttempts = 5
+    public static let maxTurnedAway = 3
     public static let finishedToKeep = 20
 }

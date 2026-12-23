@@ -124,7 +124,7 @@ private let t2 = StopID.turn("t2")
         var bench = Bench()
         bench.on(.stopped(.sample()))
         bench.wait(3660)
-        bench.wait(Timing.answerLimit)
+        bench.wait(Timing().answerLimit)
         #expect(bench.phase(t1) == .waiting)
         #expect(bench.engine.record(t1)?.troubleSince != nil)
     }

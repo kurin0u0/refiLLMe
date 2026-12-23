@@ -46,6 +46,44 @@ jobs:
       - name: Test everything except the interface
         run: swift test
 
+      - name: Build the tool for the end-to-end tests
+        run: swift build -c release --product refillctl --static-swift-stdlib
+
+      - name: Hand it over
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: refillctl
+          path: .build/release/refillctl
+          if-no-files-found: error
+          retention-days: 3
+
+  # The newest Codex runs into a made-up quota and has to be continued, once. No account is needed.
+  end-to-end:
+    name: end-to-end
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch the tool
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: refillctl
+          path: ${{ runner.temp }}
+
+      - name: Install Codex
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/codex" @openai/codex@latest
+          "$RUNNER_TEMP/codex/node_modules/.bin/codex" --version
+
+      - name: Run every scenario
+        run: |
+          chmod +x "$RUNNER_TEMP/refillctl"
+          python3 tools/codex-lab/scenarios.py --at-once 5 \
+            --codex "$RUNNER_TEMP/codex/node_modules/.bin/codex" --refillctl "$RUNNER_TEMP/refillctl"
+
   app:
     name: app
     # Intel, because GitHub is short of Apple silicon machines and jobs there can wait until they are cancelled.

@@ -39,8 +39,10 @@ public actor Runner {
     private var listeners: [Task<Void, Never>] = []
     private var lastSnapshot: Snapshot?
 
-    public init(contents: Store.Contents, store: Store, connectors: [any AgentConnector], hooks: Hooks) {
-        engine = Engine(state: contents.state, settings: contents.settings)
+    public init(
+        contents: Store.Contents, store: Store, connectors: [any AgentConnector], hooks: Hooks, timing: Timing = Timing()
+    ) {
+        engine = Engine(state: contents.state, settings: contents.settings, timing: timing)
         self.store = store
         self.connectors = Dictionary(uniqueKeysWithValues: connectors.map { ($0.agent, $0) })
         self.hooks = hooks

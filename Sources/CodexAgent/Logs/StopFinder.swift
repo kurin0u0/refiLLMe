@@ -16,6 +16,8 @@ public struct LoggedStop: Equatable, Sendable {
     public struct Limit: Equatable, Sendable {
         public var window: QuotaWindow
         public var resetsAt: Date
+        /// False when no window was quite full, so this is the likeliest one.
+        public var isCertain = true
     }
 }
 
@@ -119,7 +121,10 @@ struct StopFinder {
         let full = open.filter(\.isFull)
         guard let hit = full.max(by: { $0.resetsAt < $1.resetsAt }) ?? open.max(by: { $0.usedPercent < $1.usedPercent })
         else { return nil }
-        return LoggedStop.Limit(window: window(minutes: hit.minutes, resetsIn: hit.resetsAt.timeIntervalSince(stoppedAt)), resetsAt: hit.resetsAt)
+        return LoggedStop.Limit(
+            window: window(minutes: hit.minutes, resetsIn: hit.resetsAt.timeIntervalSince(stoppedAt)),
+            resetsAt: hit.resetsAt, isCertain: hit.isFull
+        )
     }
 
     /// By length. When the length says nothing, anything more than five hours away counts as weekly.

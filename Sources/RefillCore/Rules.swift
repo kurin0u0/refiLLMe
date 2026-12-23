@@ -70,7 +70,7 @@ public enum Rules {
         }
         if let chain {
             if chain.inARow >= settings.maxInARow { return .remind(.tooManyInARow) }
-            if chain.turnedAway >= Timing.maxTurnedAway { return .attention(.turnedAway) }
+            if chain.turnedAway >= Count.maxTurnedAway { return .attention(.turnedAway) }
         }
         return .proceed
     }
