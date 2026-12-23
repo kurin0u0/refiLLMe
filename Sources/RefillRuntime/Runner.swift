@@ -75,9 +75,11 @@ public actor Runner {
         )
     }
 
-    /// Picks up the saved list and starts listening to the agents.
-    public func start() {
+    /// Picks up the saved list and starts listening to the agents. Has to come before any other event:
+    /// what was half done when the app went down is only sorted out here.
+    public func start(in surroundings: Surroundings = Surroundings()) {
         handle(.launched)
+        handle(.surroundings(surroundings))
         for connector in connectors.values {
             listeners.append(Task { [weak self] in
                 for await event in connector.events { await self?.handle(event) }

@@ -108,4 +108,4 @@
 | 4 | `Tests/CodexAgentTests/LogReaderTests.swift`（L1 到 L11），样本由 `FakeSessions.swift` 现编 | 35 个测试通过。另外用真的 Codex 0.180.0 接假额度写出来的日志核对：6 次额度中断全部认出，其中 1 次只有子任务停下，算在主对话里 |
 | 5 | `Tests/CodexAgentTests/ConnectorTests.swift`（Q1 到 Q3，用假的 `codex` 脚本）、`tools/codex-lab/`（X1 到 X8，用真的 Codex 0.180.0） | 21 个测试通过。端到端 15 种情况全部通过，每次中断最多一条消息；发送途中杀掉程序、命令报错但消息已经进队列，都没有重复。中断后不到 1 秒出现在列表里 |
 | 6 | `Tests/RefillPanelTests/`（P1 到 P5）、`Tests/CodexAgentTests/CodexFinderTests.swift`（F1）；GitHub 的 Mac 打开 App 截图 | 全部 178 个测试通过。菜单栏图标、浅色和深色的面板、中英文、暂停和空列表都看过图。点对话名打开 Codex、系统通知要在 Owner 的 Mac 上确认 |
-| 7 | `AgentHealthTests`、`OtherToolsTests`、`AgentContentTests`、`PanelContentTests`；GitHub 的 Mac 上放一个旧脚本的登录启动文件，再真的打开 App | 全部 194 个测试通过。首次设置和设置页的中英文、深浅色都看过图。在 Owner 的 Mac 上认出旧脚本，要最后确认 |
+| 7 | `AgentHealthTests`、`OtherToolsTests`、`AgentContentTests`、`PanelContentTests`；GitHub 的 Mac 上放一个旧脚本的登录启动文件，再真的打开 App | 全部 195 个测试通过。首次设置和设置页的中英文、深浅色都看过图。在 Owner 的 Mac 上认出旧脚本，要最后确认 |

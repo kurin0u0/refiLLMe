@@ -67,13 +67,12 @@ final class AppModel {
         tasks = [
             Task { [weak self] in for await snapshot in snapshots { self?.snapshot = snapshot } },
             Task { [weak self] in for await notice in notices { self?.show(notice) } },
-            Task { [wishes] in for await wish in wishes.stream { await runner.handle(wish) } },
             Task { await codex.follow() },
         ]
         // Another tool may be at work. Nothing is sent before that is known.
         await lookAround()
-        await runner.handle(.surroundings(surroundings))
-        await runner.start()
+        await runner.start(in: surroundings)
+        tasks.append(Task { [wishes] in for await wish in wishes.stream { await runner.handle(wish) } })
         tasks.append(Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5 * 60))
