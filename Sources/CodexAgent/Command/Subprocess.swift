@@ -29,7 +29,8 @@ final class Subprocess: @unchecked Sendable {
         let errors = Pipe()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
-        process.environment = environment
+        // On a Mac, setting it to nil starts the command with nothing at all instead of what this program has.
+        if let environment { process.environment = environment }
         // The folder this program was started in can be gone or on a slow disk.
         process.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
         process.standardInput = input

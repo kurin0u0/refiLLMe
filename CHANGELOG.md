@@ -25,3 +25,4 @@
 - 新增：菜单栏图标、面板和通知，中英文；自动找到桌面版里的 Codex；CI 里画出界面，不用 Mac 也能看（#8，节点 codex-auto-continue）
 - 新增：首次设置、设置页、登录时打开；启动时和每 5 分钟检查有没有别的自动继续工具，用户选好之前不发（#9，节点 codex-auto-continue）
 - 新增：断网、睡眠、合盖没插电时不发；接着电源、有对话在等时不让 Mac 自己睡着；退出前先问，撤不回来的消息会说清楚；打包好的 App 在 GitHub 的 Mac 上配真的 Codex 走一遍（#10，节点 codex-auto-continue）
+- 修复：Mac 上启动 Codex 的命令时，把环境变量照旧带过去；之前一个也没带，设了 `CODEX_HOME` 的人会查不到额度（#10，节点 codex-auto-continue）

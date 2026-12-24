@@ -64,7 +64,7 @@
 | L9 | 权限：完全访问、普通、缺字段、没见过的值、审批设置写成别的类型 |
 | L10 | 来源：桌面版、命令行、编辑器、没见过的 |
 | L11 | 对话名：改过名、不在索引里 |
-| Q1 | 命令成功、报错、超时、找不到、输出很多；启动前发现不要发了 |
+| Q1 | 命令成功、报错、超时、找不到、输出很多；环境变量照旧带过去；启动前发现不要发了 |
 | Q2 | 额度接口：恢复、5 小时用完、周用完、报错、没回答；重置时间刚过，服务器还没更新；几天前的中断不套用今天的额度 |
 | Q3 | 撤回：撤掉了、已经不在队列里、接口没了 |
 | Q4 | 对话有没有往前走：新回合、原来那个回合又在跑、被用户停下、查不到 |
@@ -113,4 +113,4 @@
 | 5 | `Tests/CodexAgentTests/ConnectorTests.swift`（Q1 到 Q3，用假的 `codex` 脚本）、`tools/codex-lab/`（X1 到 X8，用真的 Codex 0.180.0） | 21 个测试通过。端到端 15 种情况全部通过，每次中断最多一条消息；发送途中杀掉程序、命令报错但消息已经进队列，都没有重复。中断后不到 1 秒出现在列表里 |
 | 6 | `Tests/RefillPanelTests/`（P1 到 P5）、`Tests/CodexAgentTests/CodexFinderTests.swift`（F1）；GitHub 的 Mac 打开 App 截图 | 全部 178 个测试通过。菜单栏图标、浅色和深色的面板、中英文、暂停和空列表都看过图。点对话名打开 Codex、系统通知要在 Owner 的 Mac 上确认 |
 | 7 | `AgentHealthTests`、`OtherToolsTests`、`AgentContentTests`、`PanelContentTests`；GitHub 的 Mac 上放一个旧脚本的登录启动文件，再真的打开 App | 全部 195 个测试通过。首次设置和设置页的中英文、深浅色都看过图。在 Owner 的 Mac 上认出旧脚本，要最后确认 |
-| 8 | `EngineTests`（E16、E20）、`RunnerTests`、`QuitQuestionTests`；`tools/codex-lab/on_mac.py` 在 GitHub 的 Mac 上跑 | 全部 204 个测试通过，随机测试跑过 4000 个世界 |
+| 8 | `EngineTests`（E16、E20）、`RunnerTests`、`QuitQuestionTests`；`tools/codex-lab/on_mac.py` 在 GitHub 的 Mac 上跑 | 全部 205 个测试通过，随机测试跑过 4000 个世界。`on_mac.py` 查出 Mac 上启动命令时环境变量一个也没带过去，Codex 找不到登录信息，已改 |
