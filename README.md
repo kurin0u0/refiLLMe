@@ -13,9 +13,9 @@ refiLLMe is a free, open-source Mac menu bar app that does it for both.
 > [!IMPORTANT]
 > **There is nothing to download yet.** The Codex half is written and will now be tried out on a Mac in daily use. Antigravity comes after that. To hear about the first build, choose **Watch → Custom → Releases** at the top of this page.
 
-<img src="docs/images/panel.en.webp" width="880" alt="Mock-up of the menu bar panel: two conversations waiting for the reset, one weekly limit with a Continue after reset button, and recent results">
+<img src="docs/images/panel.en.webp" width="880" alt="The menu bar panel. On top a small tea house: a red-haired hostess with a teapot, a sleepy green GPT with a half-full glass, and a cat. Below, two conversations wait for the reset, a weekly limit has a Continue After Reset button, and two results are listed">
 
-<sub>Design mock-up. The conversations and times are made up.</sub>
+<sub>The panel as the app draws it. The conversations and times are made up, and the characters can be switched off.</sub>
 
 ## What it will do
 
