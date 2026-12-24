@@ -46,10 +46,15 @@ def keeps_awake():
     return any("(refiLLMe)" in line and "PreventUserIdleSystemSleep" in line for line in output("pmset", "-g", "assertions").splitlines())
 
 
-def click(button):
-    """Answers the question the app asks. A key press would go to whatever window is in front."""
-    question = f'tell application "System Events" to tell process "refiLLMe" to click button "{button}" of window 1'
-    subprocess.run(["osascript", "-e", question], check=True, stdout=subprocess.DEVNULL)
+def ask_windows(request):
+    """Asks macOS about the windows of the app. The answer is empty when there is none, or none that fits."""
+    return output("osascript", "-e", f'tell application "System Events" to tell process "refiLLMe" to {request}').strip()
+
+
+def main_thread():
+    """What the app is doing right now. When a step takes too long, this says whether and where it hangs."""
+    report = output("sample", "refiLLMe", "1", "-mayDie")
+    return report[report.find("Call graph:"):report.find("Total number in stack")]
 
 
 def take_picture(folder, name):
@@ -86,10 +91,11 @@ def run(lab, app, pictures):
 
     # Somebody quits while the conversation waits: the app asks first.
     asking = subprocess.Popen(["osascript", "-e", 'tell application "refiLLMe" to quit'], stderr=subprocess.DEVNULL)
-    time.sleep(4)
-    take_picture(pictures, "quit")
+    until("question before quitting", lambda: ask_windows('get name of button "Quit" of window 1') or not is_running(), 30)
     check(is_running(), "it quit without asking")
-    click("Quit")
+    take_picture(pictures, "quit")
+    # Not with a key, because that would go to whatever window is in front.
+    ask_windows('click button "Quit" of window 1')
     until("end of the app", lambda: not is_running(), 30)
     asking.wait(10)
     check(phase(lab, conversation) == "waiting", "the list was not kept")
@@ -125,6 +131,7 @@ def main():
             run(lab, options.app, options.pictures)
         except Failure:
             print(output("pmset", "-g", "assertions"))
+            print(main_thread())
             take_picture(options.pictures, "failure")
             for name in sorted(os.listdir(LIST)):
                 if name.endswith((".json", ".log")):
