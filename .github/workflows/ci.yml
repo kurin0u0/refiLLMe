@@ -6,12 +6,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      mac:
+        description: The Mac to build and try the app on, for example macos-26-intel
+        default: macos-15-intel
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.mac }}
   cancel-in-progress: true
 
 jobs:
@@ -88,7 +92,7 @@ jobs:
     name: app
     # Intel, because GitHub is short of Apple silicon machines and jobs there can wait until they are cancelled.
     # The app is built for both.
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
