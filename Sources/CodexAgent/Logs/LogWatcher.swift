@@ -47,6 +47,8 @@ actor LogWatcher {
         #endif
     }
 
+    func idleConversations() -> [Conversation] { reader.idle }
+
     /// Nothing is sent before everything has been read, so a log that cannot be read right now gets two more chances.
     /// One that stays that way must not hold up all the others.
     private func catchUp() async {

@@ -29,6 +29,9 @@ struct RateLimits: Decodable {
     var rateLimits: Bucket?
     var rateLimitsByLimitId: [String: Bucket]?
 
+    /// None of what we look for. A plan without limits has empty buckets instead.
+    var isStrange: Bool { ordinaryUsageAllowed == nil && rateLimits == nil && rateLimitsByLimitId == nil }
+
     func answer(now: Date) -> QuotaAnswer {
         if ordinaryUsageAllowed == true { return .available }
         let windows = (rateLimitsByLimitId?["codex"] ?? rateLimits)?.windows ?? []
@@ -52,6 +55,13 @@ struct RateLimits: Decodable {
 
 /// What `thread/turns/list` answers, newest first.
 struct TurnList: Decodable {
+    struct Question: Encodable {
+        var threadId: String
+        var limit = 1
+        var sortDirection = "desc"
+        var itemsView = "notLoaded"
+    }
+
     struct Turn: Decodable {
         var id: String
         var startedAt: Double?
@@ -64,6 +74,17 @@ struct TurnList: Decodable {
 
     var data: [Turn]
 
+    var last: LastTurn {
+        guard let turn = data.first else { return .none }
+        return switch turn.status {
+        case "inProgress": .turn(id: turn.id, .running)
+        case "completed": .turn(id: turn.id, .completed)
+        case "failed": .turn(id: turn.id, .failed)
+        case "interrupted": .turn(id: turn.id, .stopped)
+        default: .unreadable("unknown status")
+        }
+    }
+
     /// Whether the turn that stopped is still the last one, and still stopped.
     func answer(from turn: String, since: Date) -> MovedOnAnswer {
         guard let last = data.first else { return .unreadable("no turns") }
@@ -75,6 +96,11 @@ struct TurnList: Decodable {
 
 /// What `thread/queue/list` answers.
 struct QueueList: Decodable {
+    struct Question: Encodable {
+        var threadId: String
+        var cursor: String?
+    }
+
     struct Entry: Decodable {
         struct Part: Decodable { var text: String? }
 
@@ -88,4 +114,11 @@ struct QueueList: Decodable {
     var nextCursor: String?
 }
 
-struct QueueDeletion: Decodable { var deleted: Bool }
+struct QueueDeletion: Decodable {
+    struct Question: Encodable {
+        var threadId: String
+        var queuedSubmissionId: String
+    }
+
+    var deleted: Bool
+}

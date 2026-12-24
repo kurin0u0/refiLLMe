@@ -18,6 +18,8 @@ public enum Event: Equatable, Sendable {
     case changeSettings(Settings)
     /// True takes back what is still queued: quit once `Engine.isSettled`. False when the user stays after all.
     case setQuitting(Bool)
+    /// The connection test uses this conversation. Only where `State.isFree`.
+    case test(Agent, conversation: String, TestStep)
 
     // From the Mac.
     case launched
@@ -26,6 +28,17 @@ public enum Event: Equatable, Sendable {
     /// What keeps anything from being sent to this agent. Nil when all is well.
     case blocked(Agent, Block?)
     case tick
+}
+
+/// What the connection test does in a conversation.
+public enum TestStep: Equatable, Sendable {
+    /// Nothing is continued there from now on.
+    case begins
+    /// Its message goes out now.
+    case sends
+    /// Its message is not in the queue any more, whatever has become of it.
+    case isGone
+    case ends
 }
 
 /// Something to do. Only after the state is on disk.
@@ -141,6 +154,8 @@ public struct Engine: Sendable {
     private var catchingUp: Set<Agent> = []
     /// The last turn that ended, by conversation. We may only learn later that it was ours.
     private var endedTurns: [String: String] = [:]
+    /// Conversations the connection test is busy with. Nothing is continued there meanwhile.
+    private var underTest: Set<String> = []
     private var isQuitting = false
     private let timing: Timing
 
@@ -179,6 +194,13 @@ public struct Engine: Sendable {
         case .setQuitting(let isQuitting):
             self.isQuitting = isQuitting
             if isQuitting { holdEverything(now, &effects) }
+        case .test(let agent, let conversation, let step):
+            switch step {
+            case .begins: underTest.insert(conversation)
+            case .sends: state.tests[conversation] = TestMessage(agent: agent, sentAt: now)
+            case .isGone: state.tests[conversation] = nil
+            case .ends: underTest.remove(conversation)
+            }
         case .changeSettings(let new):
             settings = new
             applyRulesAgain(now, &effects)
@@ -202,10 +224,12 @@ public struct Engine: Sendable {
     /// of another one, waits for an event instead.
     public func nextDue() -> Date? {
         let busy = Set(state.records.lazy.filter(\.phase.isBusy).map(\.id.agent))
-        let due = state.records.compactMap { record in
+        let due = state.records.compactMap { record -> Date? in
+            guard !hasToWait(record) else { return nil }
+            guard record.phase == .waiting else { return record.due }
             let agent = record.id.agent
             let isHeldBack = catchingUp.contains(agent) || busy.contains(agent) || hold(for: agent) != nil || isBehindAnother(record)
-            return (record.phase == .waiting && isHeldBack) || hasToWait(record) ? nil : record.due
+            return isHeldBack ? nil : readyAt(record)
         }
         return (due + state.chains.values.filter(\.isRunning).map { $0.continuedAt + timing.maxRunning }).min()
     }
@@ -244,6 +268,11 @@ public struct Engine: Sendable {
             default: false
             }
         }
+    }
+
+    /// Until then a message of a test that is not in the queue can still turn up there. Nil without such a message.
+    public func testSettles(in conversation: String) -> Date? {
+        state.tests[conversation].map { $0.sentAt + timing.answerLimit }
     }
 
     public func record(_ id: StopID) -> Record? {
@@ -616,8 +645,8 @@ public struct Engine: Sendable {
         guard hold(for: agent) == nil,
               !state.records.contains(where: { $0.id.agent == agent && $0.phase.isBusy }),
               let index = state.records.firstIndex(where: { record in
-                  guard let due = record.due else { return false }
-                  return record.id.agent == agent && record.phase == .waiting && due <= now && !isBehindAnother(record)
+                  guard record.id.agent == agent, record.phase == .waiting, let readyAt = readyAt(record) else { return false }
+                  return readyAt <= now && !isBehindAnother(record)
               })
         else { return }
         enter(.askingQuota, index, now, due: now + timing.answerLimit)
@@ -858,12 +887,18 @@ public struct Engine: Sendable {
         return record.phase == .queued && record.wakes < 2 && hold(for: agent) != nil
     }
 
-    /// A message for another stop of the same conversation may still be out.
+    /// Another message may still be out in the same conversation: for another stop, or from the connection test.
     private func isBehindAnother(_ record: Record) -> Bool {
-        state.records.contains {
+        underTest.contains(record.stop.conversation) || state.records.contains {
             $0.mayHaveMessageOut && $0.id != record.id && $0.id.agent == record.id.agent
                 && $0.stop.conversation == record.stop.conversation
         }
+    }
+
+    /// For a record that waits.
+    private func readyAt(_ record: Record) -> Date? {
+        guard let due = record.due, let settled = testSettles(in: record.stop.conversation) else { return record.due }
+        return max(due, settled)
     }
 
     private func afterReset(_ stop: QuotaStop) -> Date { stop.resetsAt + timing.afterReset }
@@ -886,5 +921,6 @@ public struct Engine: Sendable {
         let limit = timing.remember
         state.records.removeAll { !$0.isActive && now.timeIntervalSince($0.since) > limit }
         state.chains = state.chains.filter { now.timeIntervalSince($0.value.continuedAt) <= limit }
+        state.tests = state.tests.filter { now.timeIntervalSince($0.value.sentAt) <= limit }
     }
 }

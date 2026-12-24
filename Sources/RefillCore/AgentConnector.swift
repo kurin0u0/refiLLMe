@@ -25,4 +25,11 @@ public protocol AgentConnector: Sendable {
 
     /// Opens the conversation so that it notices its queue.
     func wake(_ conversation: String, quietly: Bool) async
+
+    // For the test the user can run.
+
+    /// Conversations with nothing to do, the last used one first.
+    func idleConversations() async -> [Conversation]
+
+    func lastTurn(of conversation: String) async -> LastTurn
 }

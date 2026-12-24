@@ -16,17 +16,21 @@ final class AppModel {
     private(set) var isLookingAround = false
     private(set) var notifications = Notifier.Permission.notAsked
     private(set) var loginItem = LoginItem.Status.off
+    /// The last use of the test button.
+    private(set) var test: TestRun?
     let texts: Texts
     /// Opens the setup or the settings, whichever comes next.
     @ObservationIgnored var showSettings: () -> Void = {}
 
     @ObservationIgnored private var runner: Runner?
+    @ObservationIgnored private var codex: CodexConnector?
+    @ObservationIgnored private var finder: CodexFinder?
+    @ObservationIgnored private var log: EventLog?
     @ObservationIgnored private var lock: StoreLock?
     @ObservationIgnored private var saved: (store: Store, contents: Store.Contents)?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var blocks: [Agent: Block] = [:]
     @ObservationIgnored private var keepAwake: KeepAwake?
-    @ObservationIgnored private let finder = CodexFinder(clientVersion: AppInfo.version) { await CodexApp.paths() }
     /// In the order in which they were pressed.
     @ObservationIgnored private let wishes = AsyncStream.makeStream(of: Event.self)
     @ObservationIgnored private lazy var notifier = Notifier(texts: texts) { [weak self] press in
@@ -58,12 +62,20 @@ final class AppModel {
 
     func start() async {
         guard let (store, contents) = saved else { return }
-        let finder = finder
+        let log = EventLog(folder: store.folder)
+        log.add(AppInfo.summary)
+        self.log = log
+
+        let finder = CodexFinder(
+            clientVersion: AppInfo.version, home: CodexHome(), apps: { await CodexApp.paths() }, report: { log.add($0) }
+        )
+        self.finder = finder
         let codex = CodexConnector(
             home: CodexHome(), codex: { await finder.command() },
             open: { url, isInBackground in await CodexApp.open(url, isInBackground: isInBackground) }
         )
-        let message = Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? ContinueMessage.chinese : ContinueMessage.english
+        self.codex = codex
+        let message = Texts.isChinese ? ContinueMessage.chinese : ContinueMessage.english
         // Streams, so that what comes first is also shown first.
         let (snapshots, changed) = AsyncStream.makeStream(of: Runner.Snapshot.self)
         let (notices, noticed) = AsyncStream.makeStream(of: Notice.self)
@@ -71,7 +83,8 @@ final class AppModel {
         let runner = Runner(
             contents: contents, store: store, connectors: [codex],
             hooks: .init(
-                surroundings: { sensors.surroundings }, message: { _ in message }, notify: { noticed.yield($0) }, changed: { changed.yield($0) }
+                surroundings: { sensors.surroundings }, message: { _ in message }, notify: { noticed.yield($0) }, changed: { changed.yield($0) },
+                log: { log.add($0) }
             )
         )
         self.runner = runner
@@ -140,14 +153,36 @@ final class AppModel {
 
     /// Says what would be left behind. Nothing continues any more, unless the user stays after all: `.setQuitting(false)`.
     func prepareToQuit(within limit: Duration) async -> Runner.Leftover? {
-        await runner?.prepareToQuit(within: limit)
+        test?.cancel()
+        return await runner?.prepareToQuit(within: limit)
+    }
+
+    // MARK: - When something seems wrong
+
+    /// Gets the sheet of the test button ready. Nothing is sent before the user has chosen a conversation.
+    func prepareTest(of agent: Agent) async {
+        guard let codex, let runner, let log, test?.isRunning != true else { return }
+        let message = Texts.isChinese ? ContinueMessage.chineseTest : ContinueMessage.englishTest
+        let idle = await codex.idleConversations().filter { snapshot.state.isFree($0.id, of: agent) }
+        test = TestRun(agent, conversations: Array(idle.prefix(20))) { conversation, isWanted, report in
+            await runner.test(message, in: conversation.id, of: agent, isWanted: isWanted) {
+                log.add($0, conversation: conversation.id)
+                report($0)
+            }
+        }
+    }
+
+    /// Everything somebody else needs to find out what went wrong.
+    var logReport: String {
+        guard let log else { return "" }
+        return log.report(about: AppInfo.summary, health: health, snapshot: snapshot)
     }
 
     // MARK: - The Mac
 
     /// Looks again at everything that can change while nobody tells us.
     func lookAround() async {
-        guard runner != nil else { return }
+        guard runner != nil, let finder else { return }
         isLookingAround = true
         health = [.codex: await finder.health(), .antigravity: AgentHealth(.notSupportedYet)]
         isLookingAround = false
@@ -180,12 +215,25 @@ final class AppModel {
 }
 
 extension AppInfo {
-    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+    static var version: String { value("CFBundleShortVersionString") }
+
+    /// For the log.
+    static var summary: String {
+        #if arch(arm64)
+        let processor = "Apple silicon"
+        #else
+        let processor = "Intel"
+        #endif
+        return "\(name) \(version) (\(value("CFBundleVersion"))), macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(processor)"
+    }
+
+    private static func value(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "0" }
 }
 
 extension Texts {
     /// In the language macOS has picked for this app.
     static var current: Texts { Texts(language: Bundle.main.preferredLocalizations.first ?? "en") }
+    static var isChinese: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true }
 
     init(language: String) {
         // Weekdays in the language of the app, 12 or 24 hours as the user has chosen.

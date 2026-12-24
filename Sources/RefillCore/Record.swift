@@ -127,6 +127,17 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A message of the connection test.
+public struct TestMessage: Codable, Equatable, Sendable {
+    public var agent: Agent
+    public var sentAt: Date
+
+    public init(agent: Agent, sentAt: Date) {
+        self.agent = agent
+        self.sentAt = sentAt
+    }
+}
+
 /// Everything that has to survive a restart. Saved in `state.json`.
 public struct State: Codable, Equatable, Sendable {
     public var version = 1
@@ -135,6 +146,8 @@ public struct State: Codable, Equatable, Sendable {
     public var records: [Record] = []
     /// By conversation.
     public var chains: [String: Chain] = [:]
+    /// What the connection test has sent and may still be in the queue. By conversation.
+    public var tests: [String: TestMessage] = [:]
 
     public init() {}
 
@@ -144,6 +157,12 @@ public struct State: Codable, Equatable, Sendable {
         try values.read(&isPaused, .isPaused)
         try values.read(&records, .records)
         try values.read(&chains, .chains)
+        try values.read(&tests, .tests)
+    }
+
+    /// Nothing is waiting or on its way in this conversation, so the connection test may use it.
+    public func isFree(_ conversation: String, of agent: Agent) -> Bool {
+        !records.contains { $0.isActive && $0.id.agent == agent && $0.stop.conversation == conversation }
     }
 
     /// The last finished ones for the list, newest first.

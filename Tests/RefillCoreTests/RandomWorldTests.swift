@@ -49,6 +49,8 @@ private struct World {
         case command(StopID, String, Int)
         /// The command puts its message in the queue.
         case message(String, StopID, String)
+        /// The same for the connection test.
+        case testMessage(String, String)
     }
 
     var random: SplitMix
@@ -61,6 +63,10 @@ private struct World {
     var entered: [StopID: Int] = [:]
     var ran: [StopID: Int] = [:]
     var askedByUser: Set<StopID> = []
+    /// The conversation the connection test is busy with, and its message.
+    var test: (key: String, item: String)?
+    /// The turns its messages have started.
+    var testTurns: Set<String> = []
     /// When each stop was last looked up for new turns.
     var checkedAt: [StopID: Date] = [:]
     var quotaIsBackAt = Bench.start
@@ -125,7 +131,8 @@ private struct World {
             settings.fullAccess = chance(50) ? .continueToo : .remindOnly
             settings.continuesAfterWeekly = chance(30)
             feed(.changeSettings(settings))
-        case 42..<70: pass(Double.random(in: 0...20, using: &random))
+        case 42..<46: userTests()
+        case 46..<70: pass(Double.random(in: 0...20, using: &random))
         case 70..<92: pass(Double.random(in: 20...900, using: &random))
         default: pass(Double.random(in: 900...20_000, using: &random))
         }
@@ -168,6 +175,18 @@ private struct World {
         }
     }
 
+    /// Uses the test button. The runner only lets it have a conversation that is free.
+    mutating func userTests() {
+        guard test == nil, let key = conversations.keys.sorted().randomElement(using: &random), engine.state.isFree(key, of: .codex)
+        else { return }
+        let item = name("test")
+        test = (key, item)
+        feed(.test(.codex, conversation: key, .begins))
+        feed(.test(.codex, conversation: key, .sends))
+        later(.testMessage(item, key), within: 30)
+        pending.append((now + Double.random(in: 30...200, using: &random), .event(.test(.codex, conversation: key, .ends))))
+    }
+
     mutating func changeSurroundings() {
         var new = Surroundings()
         new.isOnline = chance(70)
@@ -184,10 +203,11 @@ private struct World {
             switch coming.what {
             case .event(.stopped): coming
             // The command outlives the app, but not by much.
-            case .message: (min(coming.at, now + Double.random(in: 0...20, using: &random)), coming.what)
+            case .message, .testMessage: (min(coming.at, now + Double.random(in: 0...20, using: &random)), coming.what)
             case .event, .command: nil
             }
         }
+        test = nil
         var state = State()
         do {
             state = try JSONDecoder().decode(State.self, from: JSONEncoder().encode(engine.state))
@@ -214,9 +234,13 @@ private struct World {
             now = max(now, next)
             if let index = pending.indices.filter({ pending[$0].at <= now }).min(by: { pending[$0].at < pending[$1].at }) {
                 switch pending.remove(at: index).what {
+                case .event(.test(_, let key, .ends)): endTest(key)
                 case .event(let event): feed(event)
                 case .command(let id, let key, let number): run(id, key, number)
                 case .message(let item, let id, let key): enter(item, id, key)
+                case .testMessage(let item, let key):
+                    if conversations[key]?.ours.isEmpty == false { problems.append("\(item) queued next to a real message") }
+                    conversations[key]?.queue.append((item, nil))
                 }
             } else {
                 let before = engine.state
@@ -232,8 +256,22 @@ private struct World {
         takeFromQueues()
     }
 
-    mutating func later(_ event: Event, within seconds: Double) {
-        pending.append((now + Double.random(in: 0...seconds, using: &random), .event(event)))
+    mutating func later(_ event: Event, within seconds: Double) { later(.event(event), within: seconds) }
+
+    mutating func later(_ what: Coming, within seconds: Double) {
+        pending.append((now + Double.random(in: 0...seconds, using: &random), what))
+    }
+
+    /// Takes the message back if it still waits. That does not always work.
+    mutating func endTest(_ key: String) {
+        if isCalm || chance(70) { clearTest(key) }
+        test = nil
+        feed(.test(.codex, conversation: key, .ends))
+    }
+
+    mutating func clearTest(_ key: String) {
+        conversations[key]?.queue.removeAll { $0.item.hasPrefix("test") }
+        feed(.test(.codex, conversation: key, .isGone))
     }
 
     mutating func feed(_ event: Event) {
@@ -255,7 +293,9 @@ private struct World {
             guard let conversation = conversations[key], conversation.isLoaded, !conversation.queue.isEmpty else { continue }
             let message = conversations[key]!.queue.removeFirst()
             if let stop = message.stop { ran[stop, default: 0] += 1 }
-            startTurn(key, NewTurn(id: name("q"), startedAt: now, starter: chance(80) ? .queue : .unknown))
+            let turn = NewTurn(id: name("q"), startedAt: now, starter: chance(80) ? .queue : .unknown)
+            if message.item.hasPrefix("test") { testTurns.insert(turn.id) }
+            startTurn(key, turn)
         }
     }
 
@@ -270,6 +310,12 @@ private struct World {
                 let answer = now >= quotaIsBackAt ? QuotaAnswer.available : .exhausted(.fiveHour, resetsAt: quotaIsBackAt)
                 later(.answer(number, .quota(answer)), within: 2)
             case .movedOn:
+                // Like the runner: what a test has left goes first.
+                if engine.state.tests[key] != nil {
+                    let isThere = conversations[key]?.queue.contains { $0.item.hasPrefix("test") } == true
+                    if !isBroken { clearTest(key) }
+                    if isBroken || !isThere { return later(.answer(number, .movedOn(.unreadable("test"))), within: 40) }
+                }
                 checkedAt[id] = now
                 if isBroken { if chance(50) { later(.answer(number, .movedOn(.unreadable("x"))), within: 40) }; return }
                 let turn = conversations[key]?.lastTurn
@@ -306,6 +352,12 @@ private struct World {
     }
 
     mutating func enter(_ item: String, _ id: StopID, _ key: String) {
+        if conversations[key]?.queue.contains(where: { $0.item.hasPrefix("test") }) == true {
+            problems.append("\(id.turn) queued next to a test message")
+        }
+        if let last = conversations[key]?.lastTurn?.id, last != id.turn, testTurns.contains(last) {
+            problems.append("\(id.turn) queued although a test message has run")
+        }
         conversations[key]?.queue.append((item, id))
         entered[id, default: 0] += 1
     }
@@ -340,6 +392,7 @@ private struct World {
             problems.append("\(id.turn) sent although the conversation had moved on")
         }
         if engine.hold(for: .codex) != nil { problems.append("\(id.turn) sent while held back") }
+        if test?.key == key { problems.append("\(id.turn) sent during a test") }
         if record.phase != .sending { problems.append("\(id.turn) sent before it was written down") }
         guard !askedByUser.contains(id) else { return }
         if record.stop.access == .unreadable { problems.append("\(id.turn) sent with unreadable access") }

@@ -33,12 +33,15 @@ public struct AgentContent: Equatable, Identifiable, Sendable {
     public var isLeftToOther: Bool
     /// Rivals that are there, but switched off according to the user.
     public var harmless: [String]
+    /// Whether the user can send a message to try it out.
+    public var canBeTested: Bool
 
     public init(_ agent: Agent, _ health: AgentHealth, _ settings: Settings, _ texts: Texts) {
         id = agent
         name = texts.name(agent)
         isLeftToOther = settings.unmanaged.contains(agent)
         harmless = health.otherTools.map(\.name).filter(settings.harmlessTools.contains)
+        canBeTested = !isLeftToOther && health.block(agent, settings) == nil
         switch health.status {
         case .ready(let version):
             (light, status, detail) = (.good, texts(.agentReady), texts(.agentVersion, ["version": version]))

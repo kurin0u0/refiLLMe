@@ -1,4 +1,5 @@
 import Foundation
+import RefillCore
 import Testing
 @testable import CodexAgent
 
@@ -62,5 +63,39 @@ import Testing
         #expect(await OtherTools.look(home: nowhere, last: found.tools) { [] } == OtherTools.Look(tools: []))
         // None the last time is not the same as none now.
         #expect(await OtherTools.look(home: nowhere) { nil } == OtherTools.Look(tools: [], isComplete: false))
+    }
+
+    /// What a look comes to, one after the other, and what was known before each.
+    private actor Looks {
+        private var results: [OtherTools.Look]
+        private(set) var before: [[OtherTool]] = []
+
+        init(_ results: [OtherTools.Look]) { self.results = results }
+
+        func next(_ last: [OtherTool]) -> OtherTools.Look {
+            before.append(last)
+            return results.removeFirst()
+        }
+    }
+
+    @Test("2.1: as long as nobody can tell, a Codex that works is not ready, whatever was found before")
+    func unchecked() async throws {
+        let (sessions, fake) = (try FakeSessions(), try FakeCodex(answers: Usual.answers()))
+        let tool = OtherTool(name: "unsnooze", exit: .menuBar)
+        let looks = Looks([
+            .init(tools: [], isComplete: false), .init(tools: []), .init(tools: [], isComplete: false),
+            .init(tools: [tool]), .init(tools: [tool], isComplete: false),
+        ])
+        let finder = CodexFinder(clientVersion: "1", home: sessions.home, apps: { [folder = fake.folder] in [folder] }) { await looks.next($0) }
+        #expect(await finder.health() == AgentHealth(.unchecked))
+        #expect(await finder.health() == AgentHealth(.ready(version: "0.180.0")))
+        #expect(await finder.health() == AgentHealth(.unchecked))
+        #expect(await finder.health() == AgentHealth(.ready(version: "0.180.0"), otherTools: [tool]))
+        #expect(await finder.health() == AgentHealth(.unchecked, otherTools: [tool]))
+        #expect(await looks.before == [[], [], [], [], [tool]])
+
+        // Without a Codex that is what has to be said.
+        let nothing = CodexFinder(clientVersion: "1", home: sessions.home, apps: { [] }) { _ in .init(tools: [], isComplete: false) }
+        #expect(await nothing.health() == AgentHealth(.missing))
     }
 }

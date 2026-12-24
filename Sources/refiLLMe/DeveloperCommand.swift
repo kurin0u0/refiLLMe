@@ -6,7 +6,7 @@ import UserNotifications
 enum DeveloperCommand {
     /// `--probe <file>`: tries notifications and the login item, then writes down what macOS allowed.
     case probe(output: URL)
-    /// `--gallery <folder>`: draws the interface with made-up conversations into `panels.png` and `windows.png`.
+    /// `--gallery <folder>`: draws the interface with made-up conversations into `panels.png`, `windows.png` and `tests.png`.
     case gallery(output: URL)
     /// `--demo`: the real icon with the panel open, showing made-up conversations for half a minute.
     case demo

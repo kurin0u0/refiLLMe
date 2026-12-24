@@ -23,6 +23,7 @@ import Testing
         #expect(content.status == word)
         #expect(content.detail == detail)
         #expect(content.light == light)
+        #expect(content.canBeTested == (light == .good))
     }
 
     @Test("2.2: names the other tool and says how to stop it")
@@ -36,6 +37,7 @@ import Testing
         #expect(content.rivals.map(\.command) == ["python3 one.py uninstall", nil])
         // Whether a line in Terminal has worked can be seen. A switch inside another app cannot.
         #expect(content.rivals.map(\.needsWord) == [false, true])
+        #expect(!content.canBeTested)
         #expect(self.content(health, in: .chinese).rivals[0].title == "one.py 也在自动继续 Codex")
     }
 

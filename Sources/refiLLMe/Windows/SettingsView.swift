@@ -9,7 +9,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            AgentsSection(model: model)
+            AgentsSection(model: model, offersTest: true)
             FullAccessSection(model: model)
             Section(texts(.whenToContinue)) {
                 Toggle(isOn: setting(\.continuesAfterWeekly)) {
@@ -43,6 +43,7 @@ struct SettingsView: View {
                 LoginItemRow(texts: texts, status: model.loginItem, isOn: Binding {
                     model.loginItem == .on || model.loginItem == .needsApproval
                 } set: { model.setLoginItem($0) })
+                LogRow(model: model)
             }
         }
         .formStyle(.grouped)

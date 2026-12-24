@@ -43,6 +43,7 @@ import Testing
         state.isPaused = true
         state.records = [record]
         state.chains = ["c9": chain]
+        state.tests = ["c8": TestMessage(agent: .antigravity, sentAt: date)]
         #expect(untouched(state, State()) == ["version"])
         #expect(try afterSaving(state) == state)
     }
