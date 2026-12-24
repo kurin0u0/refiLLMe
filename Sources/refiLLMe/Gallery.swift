@@ -8,17 +8,14 @@ import SwiftUI
 @MainActor
 enum Gallery {
     static func draw(to folder: URL) async {
-        var panels = [icons()]
-        let pages: [(snapshot: Runner.Snapshot, language: String, appearance: NSAppearance.Name)] = [
-            (busy(in: "zh-Hans"), "zh-Hans", .aqua), (busy(in: "en"), "en", .darkAqua),
-            (Runner.Snapshot(settings: chosen), "zh-Hans", .aqua), (paused(in: "en"), "en", .aqua),
-        ]
-        for page in pages {
-            let texts = Texts(language: page.language)
-            let content = PanelContent(page.snapshot, health: healthy, now: Date(), texts: texts)
-            panels.append(await picture(of: PanelBody(content: content, texts: texts) { _ in }, page.appearance))
+        for language in ["en", "zh-Hans"] {
+            let panels = await self.panels([(waiting(in: language), language, .aqua), (busy(in: language), language, .darkAqua)])
+            save(join(panels), to: folder.appending(path: "panels-\(language).png"))
         }
-        save(join(panels), to: folder.appending(path: "panels.png"))
+        let quiet = await self.panels([
+            (Runner.Snapshot(settings: chosen), "zh-Hans", .aqua), (paused(in: "en"), "en", .darkAqua), (plain(in: "zh-Hans"), "zh-Hans", .aqua),
+        ])
+        save(join([icons()] + quiet), to: folder.appending(path: "quiet.png"))
 
         let first = AppModel(texts: Texts(language: "zh-Hans"), health: crowded)
         // The second one as on a small screen.
@@ -29,6 +26,16 @@ enum Gallery {
         }
         save(join(windows), to: folder.appending(path: "windows.png"))
         save(join(await tests()), to: folder.appending(path: "tests.png"))
+    }
+
+    private static func panels(_ pages: [(Runner.Snapshot, String, NSAppearance.Name)]) async -> [NSBitmapImageRep] {
+        var pictures: [NSBitmapImageRep] = []
+        for (snapshot, language, appearance) in pages {
+            let texts = Texts(language: language)
+            let content = PanelContent(snapshot, health: healthy, now: Date(), texts: texts)
+            pictures.append(await picture(of: PanelBody(content: content, texts: texts) { _ in }, appearance))
+        }
+        return pictures
     }
 
     /// The sheet of the test button, from the first look to the result.
@@ -173,9 +180,23 @@ enum Gallery {
         return Runner.Snapshot(state: state, settings: chosen)
     }
 
-    static func paused(in language: String) -> Runner.Snapshot {
+    /// An ordinary day, without anything that needs the user.
+    static func waiting(in language: String) -> Runner.Snapshot {
         var snapshot = busy(in: language)
-        snapshot.state.records.removeAll { $0.phase == .attention || $0.phase == .remindOnly }
+        snapshot.state.records.removeAll { $0.phase == .attention || $0.reason == .unknownOrigin }
+        return snapshot
+    }
+
+    /// Without the characters.
+    static func plain(in language: String) -> Runner.Snapshot {
+        var snapshot = waiting(in: language)
+        snapshot.settings.showsCharacters = false
+        return snapshot
+    }
+
+    static func paused(in language: String) -> Runner.Snapshot {
+        var snapshot = waiting(in: language)
+        snapshot.state.records.removeAll { $0.phase == .remindOnly }
         snapshot.state.isPaused = true
         snapshot.holds = [.codex: .paused]
         return snapshot

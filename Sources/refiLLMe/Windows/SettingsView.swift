@@ -40,6 +40,10 @@ struct SettingsView: View {
                 Toggle(texts(.notifyAttention), isOn: setting(\.notifiesAttention))
             }
             Section(texts(.general)) {
+                Toggle(isOn: setting(\.showsCharacters)) {
+                    Text(texts(.showsCharacters))
+                    Text(credit)
+                }
                 LoginItemRow(texts: texts, status: model.loginItem, isOn: Binding {
                     model.loginItem == .on || model.loginItem == .needsApproval
                 } set: { model.setLoginItem($0) })
@@ -50,6 +54,12 @@ struct SettingsView: View {
         .scrollsIfNeeded()
         .frame(width: 500)
         .frame(maxHeight: AppWindow.highestContent)
+    }
+
+    /// With a link to the artist, which is written in Markdown.
+    private var credit: AttributedString {
+        let text = texts(.charactersCredit)
+        return (try? AttributedString(markdown: text)) ?? AttributedString(text)
     }
 
     private func setting<Value: Sendable>(_ path: WritableKeyPath<RefillCore.Settings, Value> & Sendable) -> Binding<Value> {

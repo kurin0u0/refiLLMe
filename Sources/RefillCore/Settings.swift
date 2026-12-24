@@ -23,6 +23,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var unmanaged: Set<Agent> = []
     /// Other tools that are still there, but no longer continue anything by themselves. So says the user, by name.
     public var harmlessTools: Set<String> = []
+    /// The tea house on top of the panel.
+    public var showsCharacters = true
     /// When the user finished the first setup. Conversations that stopped before are only shown.
     public var setUpAt: Date?
 
@@ -40,6 +42,7 @@ public struct Settings: Codable, Equatable, Sendable {
         try values.read(&notifiesAttention, .notifiesAttention)
         try values.read(&unmanaged, .unmanaged)
         try values.read(&harmlessTools, .harmlessTools)
+        try values.read(&showsCharacters, .showsCharacters)
         try values.read(&setUpAt, .setUpAt)
     }
 }
