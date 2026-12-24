@@ -149,10 +149,10 @@
 "button.sendTest" = "Send";
 "button.testAgain" = "Test Again";
 "button.done" = "Done";
-"test.stepQuota" = "There is quota left";
-"test.stepSend" = "The message is in the queue";
-"test.stepStart" = "Codex has started on it";
-"test.stepAnswer" = "The answer is there";
+"test.stepQuota" = "Check the quota";
+"test.stepSend" = "Queue the message";
+"test.stepStart" = "Wait for Codex to start on it";
+"test.stepAnswer" = "Wait for the answer";
 "test.passed" = "Everything works. It took {seconds} s.";
 "test.exhausted" = "The quota is used up until {time}. Test again after that.";
 "test.quotaUnreadable" = "Codex does not say how much quota is left. Check that this Mac is online and that you are logged in to the ChatGPT app.";

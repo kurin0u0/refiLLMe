@@ -149,10 +149,10 @@
 "button.sendTest" = "发送";
 "button.testAgain" = "再测一次";
 "button.done" = "完成";
-"test.stepQuota" = "额度还有";
-"test.stepSend" = "消息排上队了";
-"test.stepStart" = "Codex 开工了";
-"test.stepAnswer" = "收到回复了";
+"test.stepQuota" = "查额度";
+"test.stepSend" = "让消息排上队";
+"test.stepStart" = "等 Codex 开工";
+"test.stepAnswer" = "等它回复";
 "test.passed" = "一切正常，用了 {seconds} 秒。";
 "test.exhausted" = "额度用完了，{time} 重置。到时候再测。";
 "test.quotaUnreadable" = "问不到额度。看看这台 Mac 有没有联网，ChatGPT 有没有登录。";
