@@ -305,6 +305,17 @@ struct ConnectionTestTests {
         #expect(await agent.calls.isEmpty)
     }
 
+    @Test("Cancelled in the last moment, while the app looks around once more: still nothing is sent")
+    func cancelledLate() async {
+        let hasLookedAround = Notes()
+        let end = await ConnectionTest().run("hello", in: "c1", through: agent, isWanted: { hasLookedAround.all.isEmpty }, mayGoOut: {
+            hasLookedAround.add(.at(.send))
+            return true
+        }) { _ in }
+        #expect(end == .stuck(at: .send, .cancelled))
+        #expect(await agent.calls.isEmpty)
+    }
+
     @Test("Cancelled: taken back while it is still in the queue")
     func cancelled() async {
         let notes = notes
