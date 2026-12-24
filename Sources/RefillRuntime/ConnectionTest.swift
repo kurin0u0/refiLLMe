@@ -71,7 +71,7 @@ public struct ConnectionTest: Sendable {
     /// - Parameters:
     ///   - isWanted: Asked again and again. Once it is not, the message is taken back if it has not begun to run.
     ///   - isSettled: Whether nothing can turn up any more from an earlier test here. Only asked when its message is not in the queue.
-    ///   - mayGoOut: Asked in the last moment before the message goes out, and not again after that.
+    ///   - mayGoOut: Asked right before the message goes out, and not again after that.
     ///   - writeDown: Called before a message can be out. Without a note on disk nothing is sent, or a crash could lead to two.
     ///   - report: Has the last word within the limit. If Codex is still silent by then, what it says later comes after that.
     /// - Returns: The last thing it has reported.
@@ -129,7 +129,8 @@ public struct ConnectionTest: Sendable {
         // One from an earlier test that could not take it back is enough.
         if item == nil {
             let sent = await agent.send(message, to: conversation) {
-                guard await isWanted(), await mayGoOut() else { return false }
+                // The user has the last word: they may cancel while the rest is being looked at.
+                guard await mayGoOut(), await isWanted() else { return false }
                 return now() < lastSend
             }
             switch sent {
