@@ -67,8 +67,6 @@ private struct World {
     var test: (key: String, item: String)?
     /// The turns its messages have started.
     var testTurns: Set<String> = []
-    /// Which stop a look into the queue was for.
-    var looks: [Int: StopID] = [:]
     /// When each stop was last looked up for new turns.
     var checkedAt: [StopID: Date] = [:]
     var quotaIsBackAt = Bench.start
@@ -237,13 +235,6 @@ private struct World {
             if let index = pending.indices.filter({ pending[$0].at <= now }).min(by: { pending[$0].at < pending[$1].at }) {
                 switch pending.remove(at: index).what {
                 case .event(.test(_, let key, .ends)): endTest(key)
-                case .event(.answer(let number, .looked(.unreadable(let reason)))):
-                    let record = looks[number].flatMap { engine.record($0) }
-                    feed(.answer(number, .looked(.unreadable(reason))))
-                    // A turn that a queued message has started is then taken for ours. When it was the user's, ours is
-                    // out of sight: it runs once more, but nothing is sent again for it.
-                    if let record, record.phase == .looking, record.newTurn?.starter == .queue,
-                       engine.record(record.id)?.outcome == .continued { loseSight(of: record.stop.conversation) }
                 case .event(let event): feed(event)
                 case .command(let id, let key, let number): run(id, key, number)
                 case .message(let item, let id, let key): enter(item, id, key)
@@ -341,7 +332,6 @@ private struct World {
                 checkAllowed(id, key)
                 pending.append((now + (chance(20) ? Double.random(in: 0...15, using: &random) : 0.2), .command(id, key, number)))
             case .look:
-                looks[number] = id
                 if isBroken { return later(.answer(number, .looked(.unreadable("x"))), within: 5) }
                 let item = conversations[key]?.ours.first
                 later(.answer(number, .looked(item.map { .found(item: $0) } ?? .missing)), within: 1)
@@ -359,12 +349,6 @@ private struct World {
         case .notify:
             break
         }
-    }
-
-    /// Our message stays in the queue, and from now on it counts as one of the user's.
-    mutating func loseSight(of key: String) {
-        guard let index = conversations[key]?.queue.firstIndex(where: { $0.stop != nil }) else { return }
-        conversations[key]?.queue[index].stop = nil
     }
 
     mutating func enter(_ item: String, _ id: StopID, _ key: String) {
