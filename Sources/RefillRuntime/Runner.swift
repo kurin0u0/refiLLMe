@@ -187,11 +187,19 @@ public actor Runner {
         handle(.test(agent, conversation: conversation, .begins))
         let end = await test.run(message, in: conversation, through: connector, isWanted: isWanted, isSettled: {
             await self.isTestSettled(in: conversation)
+        }, mayGoOut: {
+            await self.mayTest(agent)
         }, writeDown: {
             await self.writeDownTest(in: conversation, of: agent)
         }, report: report)
         if end.leavesNothing { handle(.test(agent, conversation: conversation, .isGone)) }
         handle(.test(agent, conversation: conversation, .ends))
+    }
+
+    /// Another tool may have turned up since the button was pressed, or the Mac may be about to sleep.
+    private func mayTest(_ agent: Agent) -> Bool {
+        engine.surroundings = hooks.surroundings()
+        return engine.obstacle(for: agent) == nil && !engine.settings.unmanaged.contains(agent)
     }
 
     private func isTestSettled(in conversation: String) -> Bool {

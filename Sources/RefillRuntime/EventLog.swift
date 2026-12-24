@@ -34,11 +34,12 @@ public final class EventLog: @unchecked Sendable {
         }
     }
 
-    /// Both files, oldest line first.
+    /// Both files, oldest line first. Cleaned once more, because an earlier version that let more through may have written them.
     public var contents: String {
-        lock.withLock {
+        let text = lock.withLock {
             [older, file].compactMap { try? Data(contentsOf: $0) }.map { String(decoding: $0, as: UTF8.self) }.joined()
         }
+        return text.split(separator: "\n").map { LogText.clean(String($0)) + "\n" }.joined()
     }
 
     public func add(_ progress: ConnectionTest.Progress, conversation: String) {

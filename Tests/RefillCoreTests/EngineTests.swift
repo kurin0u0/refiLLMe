@@ -266,17 +266,70 @@ private let t2 = StopID.turn("t2")
         #expect(bench.sends(t1) == 2)
     }
 
-    @Test("E7: the command failed and the queue cannot be read, so ask the user")
+    @Test("E7: the command failed and the queue cannot be read three times in a row, so ask the user")
     func failedAndUnreadable() {
         var bench = Bench()
         bench.on(.stopped(.sample()))
         bench.reachSending(t1)
         bench.on(.sent(t1, .failed("exit 1")))
         bench.wait(30)
+        for _ in 1...2 {
+            bench.on(.looked(t1, .unreadable("no such method")))
+            #expect(bench.phase(t1) == .verifying)
+            #expect(bench.wait(60) == [.look(t1, conversation: "c1")])
+        }
         bench.on(.looked(t1, .unreadable("no such method")))
         #expect(bench.reason(t1) == .unclear)
         bench.wait(86400)
         #expect(bench.sends(t1) == 1)
+    }
+
+    @Test("E7, E8: a queue that can only be read a little later still tells whether the message is there", arguments: [
+        SendResult.failed("exit 1"), .unclear("timeout"),
+    ])
+    func readableLater(result: SendResult) {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, result))
+        bench.wait(30)
+        bench.on(.looked(t1, .unreadable("busy")))
+        bench.wait(60)
+        var other = bench
+        bench.on(.looked(t1, .found(item: "q1")))
+        #expect(bench.phase(t1) == .queued)
+
+        // Not there: sent again only when the command has said that it failed.
+        other.on(.looked(t1, .missing))
+        #expect(other.phase(t1) == (result == .failed("exit 1") ? .waiting : .attention))
+        #expect(other.sends(t1) == 1)
+    }
+
+    @Test("E7: being offline does not make reading the queue go on for ever")
+    func unreadableOffline() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .failed("exit 1")))
+        bench.wait(30)
+        for _ in 1...3 {
+            bench.on(Surroundings(isOnline: false))
+            bench.on(.looked(t1, .unreadable("no such method")))
+            bench.wait(60)
+        }
+        #expect(bench.reason(t1) == .unclear)
+    }
+
+    @Test("E11: a message that is not wanted any more, and a queue that cannot be read: say so at once")
+    func unwantedAndUnreadable() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .unclear("timeout")))
+        bench.wait(30)
+        bench.on(.skip(t1))
+        bench.on(.looked(t1, .unreadable("no such method")))
+        #expect(bench.reason(t1) == .mayStillRun)
     }
 
     @Test("E8: cut short and not in the queue is still not proof")
@@ -1119,7 +1172,10 @@ private let t2 = StopID.turn("t2")
         #expect(bench.on(.movedOn(t1, .no)) == [.send(t1, conversation: "c1")])
         bench.on(.sent(t1, .unclear("cut short")))
         bench.wait(30)
-        bench.on(.looked(t1, .unreadable("x")))
+        for _ in 1...3 {
+            bench.on(.looked(t1, .unreadable("x")))
+            bench.wait(60)
+        }
         #expect(bench.reason(t1) == .unclear)
         #expect(bench.on(.turn("t2", at: bench.now, by: .user)) == [.withdraw(t1, conversation: "c1", item: nil)])
     }

@@ -88,6 +88,6 @@ public enum Count {
     public static let maxFailedAsks = 21
     public static let maxAttempts = 5
     public static let maxTurnedAway = 3
-    /// Looks into the queue once a turn has begun, to learn whether it is ours.
+    /// Attempts to read the queue, once a minute, while it is not known whether our message is there.
     static let maxLooks = 3
 }

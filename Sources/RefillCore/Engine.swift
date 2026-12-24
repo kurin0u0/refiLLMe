@@ -141,7 +141,10 @@ public struct Engine: Sendable {
     public var surroundings: Surroundings {
         didSet {
             guard !surroundings.isOnline else { return }
-            for index in state.records.indices { state.records[index].failedAsks = 0 }
+            // Reading the queue does not need the network, so when that fails, it counts all the same.
+            for index in state.records.indices where ![.verifying, .looking].contains(state.records[index].phase) {
+                state.records[index].failedAsks = 0
+            }
         }
     }
     public private(set) var blocks: [Agent: Block]
@@ -235,7 +238,11 @@ public struct Engine: Sendable {
     }
 
     public func hold(for agent: Agent) -> Hold? {
-        if state.isPaused || isQuitting { return .paused }
+        state.isPaused || isQuitting ? .paused : obstacle(for: agent)
+    }
+
+    /// What also keeps a message back that the user sends by hand during a pause.
+    public func obstacle(for agent: Agent) -> Hold? {
         if let block = blocks[agent] { return .blocked(block) }
         if !surroundings.isOnline { return .offline }
         if surroundings.isLidClosed, !surroundings.isOnPower { return .lidClosed }
@@ -479,8 +486,11 @@ public struct Engine: Sendable {
                 isUnclear(index, now, &effects)
             }
         case .unreadable:
-            guard state.records[index].newTurn?.starter == .queue else { return isUnclear(index, now, &effects) }
-            // Most likely our message has started that turn. But if it was one of the user's, ours is still behind it.
+            // Without a new turn, a moment later may do. With one from the queue, it was most likely our message that has started
+            // it, but if it was one of the user's, ours is still behind it. In any other case the user should hear about it now.
+            guard !state.records[index].isUnwanted || state.records[index].newTurn?.starter == .queue else {
+                return isUnclear(index, now, &effects)
+            }
             state.records[index].failedAsks += 1
             if state.records[index].failedAsks < Count.maxLooks {
                 enter(.verifying, index, now, due: now + timing.askAgain)
@@ -546,6 +556,7 @@ public struct Engine: Sendable {
             state.records[index].newTurn = nil
             state.records[index].wakes = 0
             state.records[index].attempts = 0
+            state.records[index].failedAsks = 0
             enter(.verifying, index, now, due: now)
         case (.waiting, _), (.remindOnly, _), (.attention, _):
             impatient.insert(id)
