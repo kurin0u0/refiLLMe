@@ -9,8 +9,26 @@ public struct Texts: Sendable {
         case sectionWaiting = "section.waiting"
         case sectionReminders = "section.reminders"
         case sectionRecent = "section.recent"
-        case emptyTitle = "empty.title"
         case emptyText = "empty.text"
+
+        // The sign over the list
+        case headlineNotSetUp = "headline.notSetUp"
+        case headlineBlocked = "headline.blocked"
+        case headlineAttention = "headline.attention"
+        case headlinePaused = "headline.paused"
+        case headlineWaiting = "headline.waiting"
+        case headlineIdle = "headline.idle"
+
+        // What the hostess of the tea house says to that
+        case lineNotSetUp = "line.notSetUp"
+        case lineBlocked = "line.blocked"
+        case lineAttention = "line.attention"
+        case linePaused = "line.paused"
+        case lineHeld = "line.held"
+        case lineWaiting = "line.waiting"
+        case lineReminders = "line.reminders"
+        case lineIdle = "line.idle"
+        case lineNobody = "line.nobody"
 
         // Buttons
         case pauseAll = "button.pauseAll"
@@ -201,6 +219,8 @@ public struct Texts: Sendable {
         case maxHoursLateDetail = "settings.maxHoursLateDetail"
         case hoursLate = "settings.hours"
         case general = "settings.general"
+        case showsCharacters = "settings.showsCharacters"
+        case charactersCredit = "settings.charactersCredit"
         case openAtLogin = "settings.openAtLogin"
         case loginNeedsApproval = "settings.loginNeedsApproval"
         case loginImpossible = "settings.loginImpossible"

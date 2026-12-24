@@ -55,13 +55,13 @@ enum MenuBarIcon {
     }
 }
 
-/// The cup in colour, for the head of the panel.
+/// The cup in colour, for the head of the setup.
 struct CupLogo: View {
-    var size: CGFloat = 18
+    let size: CGFloat
 
     var body: some View {
         Image(nsImage: NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
-            NSColor(Color.refill).set()
+            NSColor(srgbRed: 0.96, green: 0.69, blue: 0.13, alpha: 1).set()
             Cup.path(Cup.drink(level: 0.5, inset: 0.03), size).fill()
             NSColor.labelColor.set()
             let glass = Cup.path(Cup.glass, size)
@@ -71,13 +71,4 @@ struct CupLogo: View {
         })
         .accessibilityHidden(true)
     }
-}
-
-extension Color {
-    /// The colour of the drink. Also marks conversations with full access.
-    static let refill = Color(red: 0.96, green: 0.69, blue: 0.13)
-    /// The same for text, dark enough to be read on a light panel.
-    static let refillText = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(refill) : NSColor(srgbRed: 0.66, green: 0.33, blue: 0, alpha: 1)
-    })
 }

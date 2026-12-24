@@ -30,3 +30,5 @@
 - 新增：设置里的测试按钮；Codex 更新后自动检查还能不能用，不能就不发；可以导出的日志，没有对话名和内容；App 图标（#11，节点 codex-auto-continue）
 - 变更：每个改动都由 Gemini 和 ChatGPT 两位审，不再只限高风险；高风险的要两位都批准才能合；写明怎样叫到他们；方案照原来的规矩三方各出一份；分工写清楚：Claude 前端，ChatGPT 后端，Gemini 数据库和运维（#12）
 - 修复：macOS 26 上，退出前的提问可能一直出不来，App 也跟着不动：对话框要等系统的图标服务，那个服务几分钟都不回话。图标改成 App 自己读；`on_mac.py` 等提问出现了再点，卡住时打印卡在哪一步（#13，节点 codex-auto-continue）
+- 新增：面板换成「续杯茶屋」：大小姐、绿色 GPT 和猫守着柜台，杯子随着等待的时间慢慢变满，每个对话是一张茶单；设置里可以关掉角色。角色图不是 MIT，来源和条件见 [LICENSE](Resources/Characters/LICENSE.md)（#14）
+- 新增：[Antigravity 自动继续的合成方案](docs/02-design/backend/antigravity-auto-continue-final-opus.md)，合成自 Claude、Gemini、ChatGPT 三份独立写的方案，等 Owner 拍板范围和排期，还没有代码（#15，节点 antigravity-auto-continue）

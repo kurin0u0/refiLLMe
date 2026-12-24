@@ -13,9 +13,9 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩�
 > [!IMPORTANT]
 > **现在还没有能下载的版本。** Codex 这一半写好了，接下来在日常用的 Mac 上验收，然后做 Antigravity。想在第一版出来时收到通知，点页面上方的 **Watch → Custom → Releases**。
 
-<img src="docs/images/panel.zh-CN.webp" width="880" alt="菜单栏面板示意图：两个对话在等重置，一个周额度用完的对话带「重置后继续」按钮，下面是最近的结果">
+<img src="docs/images/panel.zh-CN.webp" width="880" alt="菜单栏面板。上面是一间小茶屋：红头发的大小姐端着茶壶，绿色 GPT 犯困，面前的杯子续到一半，旁边坐着一只猫。下面两个对话在等重置，一个周额度用完的对话带「重置后继续」按钮，再往下是最近的结果">
 
-<sub>设计示意图，对话名和时间都是编的。</sub>
+<sub>App 里的真面板，对话名和时间是编的。不想看角色，可以在设置里关掉。</sub>
 
 ## 它会做什么
 
@@ -63,4 +63,6 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩�
 
 ## 许可证
 
-[MIT](LICENSE)。refiLLMe 是独立项目，和 OpenAI、Google 没有关系，也没有得到它们的认可。产品名和商标归各自的所有者。
+代码用 [MIT](LICENSE) 许可证。角色图不是：大小姐和猫的形象来自 [ZipZipPipe](https://space.bilibili.com/4168597)，要署名，不可商用。详细见[图片的许可](Resources/Characters/LICENSE.md)。
+
+refiLLMe 是独立项目，和 OpenAI、Google 没有关系，也没有得到它们的认可。产品名和商标归各自的所有者。

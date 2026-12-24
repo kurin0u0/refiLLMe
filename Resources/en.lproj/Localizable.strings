@@ -5,8 +5,26 @@
 "section.waiting" = "Waiting";
 "section.reminders" = "Not continued automatically";
 "section.recent" = "Recent";
-"empty.title" = "Nothing is waiting";
 "empty.text" = "When a Codex conversation stops at its usage limit, it shows up here by itself.";
+
+/* The sign over the list */
+"headline.notSetUp" = "Not set up yet";
+"headline.blocked" = "Something needs you";
+"headline.attention" = "{count} for you to check";
+"headline.paused" = "Everything is paused";
+"headline.waiting" = "{count} waiting";
+"headline.idle" = "Nothing is waiting";
+
+/* What the hostess of the tea house says. Only for the mood, so it must not hold any news. */
+"line.notSetUp" = "“First time here? Tell me how you like it.”";
+"line.blocked" = "“I’m not pouring yet. Come and have a look.”";
+"line.attention" = "“I’m not sure about this one. Come and have a look.”";
+"line.paused" = "“Take a break, then. Call me when you want more.”";
+"line.held" = "“The water won’t boil. Give it a moment.”";
+"line.waiting" = "“What’s the rush? I pour when it’s time.”";
+"line.reminders" = "“I only pour when you say so.”";
+"line.idle" = "“All full. Time for a cup of my own.”";
+"line.nobody" = "“No guests yet. Time for a cup of my own.”";
 
 /* Buttons */
 "button.pauseAll" = "Pause All";
@@ -75,11 +93,11 @@
 "outcome.reminded" = "Only reminded";
 
 /* Above the list */
-"banner.paused" = "Everything is paused. Nothing is sent.";
+"banner.paused" = "Nothing is sent until you resume.";
 "banner.notSaved" = "The list cannot be saved, so nothing is sent. Is the disk full?";
 "banner.offline" = "No network. It goes on once the connection is back.";
 "banner.lid" = "The lid is closed and there is no power, so nothing is sent.";
-"banner.notSetUp" = "Not set up yet, so nothing is sent.";
+"banner.notSetUp" = "Nothing is sent until you set it up.";
 "banner.rival" = "{tool} also continues {agent}. Nothing is sent until you choose one.";
 "banner.missing" = "{agent} was not found, so nothing is sent.";
 "banner.tooOld" = "{agent} is too old, so nothing is sent. Please update the ChatGPT app.";
@@ -197,6 +215,8 @@
 "settings.maxHoursLateDetail" = "For example when the Mac was asleep at the reset.";
 "settings.hours" = "{count} hours";
 "settings.general" = "General";
+"settings.showsCharacters" = "Show the characters";
+"settings.charactersCredit" = "The hostess and the cat are characters by [ZipZipPipe](https://space.bilibili.com/4168597), not for commercial use. The green one was drawn for refiLLMe.";
 "settings.openAtLogin" = "Open at login";
 "settings.loginNeedsApproval" = "Switch refiLLMe on in System Settings, under Login Items.";
 "settings.loginImpossible" = "First move refiLLMe to the Applications folder and open it from there.";
