@@ -159,7 +159,7 @@ public struct Engine: Sendable {
     private var endedTurns: [String: String] = [:]
     /// Conversations the connection test is busy with. Nothing is continued there meanwhile.
     private var underTest: Set<String> = []
-    private var isQuitting = false
+    public private(set) var isQuitting = false
     private let timing: Timing
 
     public init(

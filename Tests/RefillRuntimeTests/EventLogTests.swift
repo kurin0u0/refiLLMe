@@ -77,6 +77,19 @@ struct EventLogTests {
         #expect(EventLog(folder: folder.url).contents == "2027-01-15T08:00:00Z no plan.md in ~/…\n2027-01-15T08:00:01Z …@…\n")
     }
 
+    @Test("A last line cut short in the older file stays a line of its own, and so does one that ends in CR LF")
+    func keepsLinesApart() throws {
+        try Data("2027-01-15T07:59:59Z moss@example.com".utf8).write(to: folder.url.appendingPathComponent("refillme.old.log"))
+        try Data("2027-01-15T08:00:00Z no plan.md in /Users/example/My Garden\r\n2027-01-15T08:00:01Z launched\n".utf8)
+            .write(to: folder.url.appendingPathComponent("refillme.log"))
+        #expect(EventLog(folder: folder.url).contents == """
+            2027-01-15T07:59:59Z …@…
+            2027-01-15T08:00:00Z no plan.md in ~/…
+            2027-01-15T08:00:01Z launched
+
+            """)
+    }
+
     @Test("A whole story, without a name")
     func story() async throws {
         let log = EventLog(folder: folder.url)
