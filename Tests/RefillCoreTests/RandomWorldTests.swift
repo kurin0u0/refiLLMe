@@ -286,13 +286,7 @@ private struct World {
                 checkAllowed(id, key)
                 pending.append((now + (chance(20) ? Double.random(in: 0...15, using: &random) : 0.2), .command(id, key, number)))
             case .look:
-                if isBroken {
-                    later(.answer(number, .looked(.unreadable("x"))), within: 5)
-                    // Then a turn that a queued message started is taken for ours. When it was the user's, ours is
-                    // out of sight: it runs once more, but nothing is sent again for it.
-                    if conversations[key]?.lastTurn?.starter == .queue { loseSight(of: key) }
-                    return
-                }
+                if isBroken { return later(.answer(number, .looked(.unreadable("x"))), within: 5) }
                 let item = conversations[key]?.ours.first
                 later(.answer(number, .looked(item.map { .found(item: $0) } ?? .missing)), within: 1)
             case .withdraw(let item):
@@ -309,12 +303,6 @@ private struct World {
         case .notify:
             break
         }
-    }
-
-    /// Our message stays in the queue, and from now on it counts as one of the user's.
-    mutating func loseSight(of key: String) {
-        guard let index = conversations[key]?.queue.firstIndex(where: { $0.stop != nil }) else { return }
-        conversations[key]?.queue[index].stop = nil
     }
 
     mutating func enter(_ item: String, _ id: StopID, _ key: String) {

@@ -1105,6 +1105,25 @@ private let t2 = StopID.turn("t2")
         #expect(bench.sends(t1) == 1)
     }
 
+    @Test("E11: what is taken back is the new message, not the one before it")
+    func forgetsOldItem() {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .queued(item: "q1")))
+        bench.wait(100)
+        bench.on(.continueNow(t1))
+        // The user has deleted the first one.
+        #expect(bench.on(.looked(t1, .missing)) == [.askQuota(.codex)])
+        bench.on(.quota(.codex, .available))
+        #expect(bench.on(.movedOn(t1, .no)) == [.send(t1, conversation: "c1")])
+        bench.on(.sent(t1, .unclear("cut short")))
+        bench.wait(30)
+        bench.on(.looked(t1, .unreadable("x")))
+        #expect(bench.reason(t1) == .unclear)
+        #expect(bench.on(.turn("t2", at: bench.now, by: .user)) == [.withdraw(t1, conversation: "c1", item: nil)])
+    }
+
     @Test("Nothing goes out while paused, not even on request")
     func pausedMeansPaused() {
         var bench = Bench()

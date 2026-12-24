@@ -409,6 +409,8 @@ public struct Engine: Sendable {
                 }
                 return
             }
+            // What is known of an earlier message says nothing about this one.
+            state.records[index].queueItem = nil
             enter(.sending, index, now, due: now + timing.answerLimit)
             ask(.send, index, &effects)
         }
