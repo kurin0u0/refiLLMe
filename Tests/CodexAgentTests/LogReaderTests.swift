@@ -158,6 +158,27 @@ struct OneConversationTests {
         #expect(reader.stops.first?.access == expected)
     }
 
+    @Test("L9: the permission profile of newer versions: only the kinds we know may stay limited", arguments: [
+        ("workspace-write" as String?, #"{"type":"managed"}"#, Access.limited),
+        ("read-only", #"{"type":"managed"}"#, .limited),
+        ("danger-full-access", #"{"type":"managed"}"#, .full),
+        ("workspace-write", #"{"type":"disabled"}"#, .full),
+        ("external-sandbox", #"{"type":"external"}"#, .unreadable),
+        ("workspace-write", #"{"type":"something-new"}"#, .unreadable),
+        ("workspace-write", "{}", .unreadable),
+        ("workspace-write", #"{"type":null}"#, .unreadable),
+    ])
+    func accessWithProfile(sandbox: String?, profile: String, expected: Access) throws {
+        let fake = try FakeSessions()
+        try fake.write("a", [
+            L.meta("a"), L.started("t1", at: 10), L.context("t1", at: 10, sandbox: sandbox, profile: profile),
+            L.tokens(at: 40), L.outOfQuota("t1", at: 60),
+        ])
+        var reader = fake.reader()
+        _ = reader.scan(now: later)
+        #expect(reader.stops.first?.access == expected)
+    }
+
     @Test("Access is from the newest turn, and unreadable without any")
     func newestAccess() throws {
         let fake = try FakeSessions()
