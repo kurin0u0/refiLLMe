@@ -152,6 +152,18 @@ struct UpdateTests {
         #expect(checks == 4)
     }
 
+    @Test("A log that does not tell who has written it is tried as well, after a check without any log too")
+    func unreadableLog() async throws {
+        #expect(await finder.health().status == .ready(version: "0.180.0"))
+        _ = await finder.health()
+        #expect(checks == 1)
+        // Codex knows a finished turn there, and we find none.
+        try sessions.write("c1", [#"{"something":"new"}"#], touched: Date().timeIntervalSince(FakeSessions.start))
+        #expect(await finder.health().status == .incompatible)
+        #expect(checks == 2)
+        #expect(await finder.command() == nil)
+    }
+
     @Test("A Codex that has changed is not used, until it works again")
     func incompatible() async throws {
         #expect(await finder.command() != nil)

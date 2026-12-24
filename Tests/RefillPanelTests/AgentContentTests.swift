@@ -15,6 +15,8 @@ import Testing
         (.tooOld(version: "0.140.0", oldest: "0.149.0"), "Too old",
          "This is version 0.140.0. refiLLMe needs 0.149.0 or newer, so please update the ChatGPT app.", .bad),
         (.incompatible, "Cannot be used", "It does not answer as expected, so nothing is sent. An update of ChatGPT or refiLLMe may help.", .bad),
+        (.unchecked, "Not checked yet",
+         "It is not clear whether another tool also continues conversations, so nothing is sent. refiLLMe looks again in a few minutes.", .bad),
     ] as [(AgentHealth.Status, String, String?, AgentContent.Light)])
     func states(status: AgentHealth.Status, word: String, detail: String?, light: AgentContent.Light) {
         let content = content(AgentHealth(status))

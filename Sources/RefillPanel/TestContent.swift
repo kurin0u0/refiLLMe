@@ -36,6 +36,7 @@ public struct TestContent: Equatable, Sendable {
         case .at: result = nil
         case .passed(let seconds): result = texts(.testPassed, ["seconds": String(max(1, Int(seconds.rounded())))])
         case .stuck(_, .exhausted(let resetsAt)): result = texts(.testExhausted, ["time": texts.time(resetsAt, now: now)])
+        case .stuck(.quota, .tooSlow), .stuck(.send, .tooSlow): result = texts(.testTooSlowToSend)
         case .stuck(_, let trouble): result = texts(trouble.text)
         }
         hasPassed = reached == nil
@@ -61,6 +62,7 @@ private extension ConnectionTest.Trouble {
         case .quotaUnreadable: .testQuotaUnreadable
         case .conversationUnreadable: .testConversationUnreadable
         case .busy: .testBusy
+        case .interrupted: .testInterrupted
         case .notSaved: .bannerNotSaved
         case .notSent: .testNotSent
         case .notStarted(isTakenBack: true): .testNotStarted

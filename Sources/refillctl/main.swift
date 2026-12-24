@@ -12,8 +12,8 @@ let usage = """
   refillctl scan --all <days> every quota stop in the logs of the last days
   refillctl quota             what Codex says about the quota
   refillctl check [<app>]     whether the Codex in the desktop app works the way we know
-  refillctl test --codex <path> --conversation <id> [--open <command>] [--limit <seconds>]
-                              one harmless message, as the test button sends it
+  refillctl test --state <folder> --codex <path> --conversation <id> [--open <command>] [--limit <seconds>]
+                              one harmless message, as the test button sends it, and written down there first
   refillctl run --state <folder> --codex <path> [--open <command>] [--speed <factor>] [--interval <seconds>]
                               the whole chain without an interface, for tests
 
@@ -59,20 +59,15 @@ case "check" where arguments.count <= 2:
     print("\(status)")
     if case .ready = status {} else { exit(1) }
 case "test":
-    let options = Options(arguments.dropFirst())
-    guard let codex = options?["codex"], let conversation = options?["conversation"] else {
+    guard let options = Options(arguments.dropFirst()), let conversation = options["conversation"], let command = RunCommand(options) else {
         print(usage)
         exit(2)
     }
-    let connector = CodexConnector(home: home, codex: { CodexCommand(path: codex) }, open: { url, isInBackground in
-        print("opened \(url.absoluteString)")
-        Opener(command: options?["open"])?.open(url, isInBackground: isInBackground)
-    })
     var test = ConnectionTest()
-    if let limit = options?["limit"].flatMap(Double.init) { test.limit = limit }
-    await test.run(ContinueMessage.englishTest, in: conversation, through: connector) { print("\($0)") }
+    if let limit = options["limit"].flatMap(Double.init) { test.limit = limit }
+    try await command.test(test, in: conversation)
 case "run":
-    guard let command = RunCommand(Array(arguments.dropFirst())) else {
+    guard let command = Options(arguments.dropFirst()).flatMap(RunCommand.init) else {
         print(usage)
         exit(2)
     }

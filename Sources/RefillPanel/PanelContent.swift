@@ -282,6 +282,7 @@ extension Texts {
         case .missing: self(.bannerMissing, ["agent": name])
         case .tooOld: self(.bannerTooOld, ["agent": name])
         case .incompatible: self(.bannerIncompatible, ["agent": name])
+        case .unchecked: self(.bannerUnchecked, ["agent": name])
         }
     }
 

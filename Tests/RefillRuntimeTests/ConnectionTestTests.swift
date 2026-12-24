@@ -18,6 +18,8 @@ private actor PlayedAgent: AgentConnector {
     var turns: [LastTurn] = [.turn(id: "old", .completed)]
     /// The new turn is theirs, and the message stays in the queue.
     var isUserFaster = false
+    /// While the command runs.
+    var onSend: @Sendable () async -> Void = {}
     private(set) var calls: [String] = []
 
     init(_ change: (isolated PlayedAgent) -> Void = { _ in }) async { change(self) }
@@ -27,6 +29,7 @@ private actor PlayedAgent: AgentConnector {
     func set(waiting: QueueAnswer) { self.waiting = waiting }
     func set(withdraw: WithdrawResult) { withdrawResult = withdraw }
     func set(turns: [LastTurn], isUserFaster: Bool = false) { (self.turns, self.isUserFaster) = (turns, isUserFaster) }
+    func whenSending(_ action: @escaping @Sendable () async -> Void) { onSend = action }
 
     func quota() async -> QuotaAnswer { quotaAnswer }
     func movedOn(_: String, from _: String, since _: Date) async -> MovedOnAnswer { .no }
@@ -34,6 +37,7 @@ private actor PlayedAgent: AgentConnector {
     func send(_ text: String, to conversation: String, ifWanted: @Sendable () async -> Bool) async -> SendResult {
         guard await ifWanted() else { return .notStarted("no longer wanted") }
         calls.append("send \(conversation) \(text)")
+        await onSend()
         return sendResult
     }
 
@@ -137,12 +141,12 @@ struct ConnectionTestTests {
     func leavesNothing() {
         let clean: [ConnectionTest.Progress] = [
             .passed(after: 1), .stuck(at: .send, .notSent), .stuck(at: .send, .cancelled), .stuck(at: .send, .notStarted(isTakenBack: true)),
-            .stuck(at: .start, .busy), .stuck(at: .start, .cancelled), .stuck(at: .answer, .tooSlow),
+            .stuck(at: .send, .tooSlow), .stuck(at: .start, .busy), .stuck(at: .start, .cancelled), .stuck(at: .answer, .tooSlow),
         ]
         #expect(clean.filter { !$0.leavesNothing } == [])
         let unclear: [ConnectionTest.Progress] = [
             .at(.start), .stuck(at: .quota, .quotaUnreadable), .stuck(at: .quota, .inList), .stuck(at: .send, .busy), .stuck(at: .send, .notSaved),
-            .stuck(at: .send, .conversationUnreadable), .stuck(at: .send, .notStarted(isTakenBack: false)),
+            .stuck(at: .send, .interrupted), .stuck(at: .send, .conversationUnreadable), .stuck(at: .send, .notStarted(isTakenBack: false)),
             .stuck(at: .start, .notStarted(isTakenBack: false)),
         ]
         #expect(unclear.filter(\.leavesNothing) == [])
@@ -158,12 +162,56 @@ struct ConnectionTestTests {
         await agent.set(quota: .available)
         await agent.set(turns: [.turn(id: "old", .running)])
         #expect(await run().last == .stuck(at: .send, .busy))
+        await agent.set(turns: [.turn(id: "old", .stopped)])
+        #expect(await run().last == .stuck(at: .send, .interrupted))
         await agent.set(turns: [.unreadable("x")])
         #expect(await run().last == .stuck(at: .send, .conversationUnreadable))
         await agent.set(turns: [.turn(id: "old", .completed)])
         await agent.set(waiting: .unreadable("x"))
         #expect(await run().last == .stuck(at: .send, .conversationUnreadable))
         #expect(await agent.calls.isEmpty)
+    }
+
+    @Test("Nothing is sent when too much time has gone by with the questions, or while the command was being looked for", arguments: [
+        // Every look at the clock takes four seconds.
+        (10, false), (18, true),
+    ] as [(TimeInterval, Bool)])
+    func tooLateToSend(limit: TimeInterval, isWrittenDown: Bool) async {
+        var test = ConnectionTest()
+        test.limit = limit
+        test.now = { [notes] in notes.now() }
+        let count = Notes()
+        let end = await test.run("hello", in: "c1", through: agent, writeDown: { count.add(.at(.send)); return true }) { _ in }
+        #expect(end == .stuck(at: .send, .tooSlow))
+        #expect(count.all.isEmpty == !isWrittenDown)
+        #expect(await agent.calls.isEmpty)
+    }
+
+    @Test("When the time is up there is a result, even with a command that hangs. What becomes of it is told afterwards")
+    func hangs() async {
+        let notes = notes
+        let gaveUp = ConnectionTest.Progress.stuck(at: .send, .notStarted(isTakenBack: false))
+        await agent.whenSending { while !notes.all.contains(gaveUp) { try? await Task.sleep(for: .milliseconds(5)) } }
+        await agent.set(turns: [.turn(id: "old", .completed), .turn(id: "new", .completed)])
+        var test = ConnectionTest()
+        (test.limit, test.interval) = (0.05, .milliseconds(1))
+        let start = Date()
+        // The clock stands still, so only the real time is up.
+        test.now = { start }
+        await test.run("hello", in: "c1", through: agent) { notes.add($0) }
+        #expect(notes.all == [.at(.quota), .at(.send), gaveUp, .at(.start), .at(.answer), .passed(after: 0)])
+    }
+
+    @Test("A command that was cut short: its message can still turn up, so do not say that nothing was sent", arguments: [
+        (.gone, false), (.failed("x"), false), (.withdrawn, true),
+    ] as [(WithdrawResult, Bool)])
+    func cutShort(withdraw: WithdrawResult, isTakenBack: Bool) async {
+        await agent.set(send: .unclear("cut short"), isInQueue: false)
+        await agent.set(withdraw: withdraw)
+        // Not even with a new turn, which can be the user's.
+        await agent.set(turns: [.turn(id: "old", .completed), .turn(id: "new", .completed)])
+        #expect(await run().last == .stuck(at: .send, .notStarted(isTakenBack: isTakenBack)))
+        #expect(await agent.calls == ["send c1 hello", "withdraw c1 ?"])
     }
 
     @Test("A command that failed may have sent it all the same", arguments: [

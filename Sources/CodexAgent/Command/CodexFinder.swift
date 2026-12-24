@@ -17,7 +17,8 @@ public actor CodexFinder {
     private let clientVersion: String
     private let report: @Sendable (String) -> Void
     private var known: [String: (stamp: FileStamp, version: CodexVersion)] = [:]
-    private var otherTools: [OtherTool] = []
+    /// Nil until it is known.
+    private var otherTools: [OtherTool]?
 
     /// What the self-check has found out about a command.
     private struct Trial {
@@ -63,7 +64,8 @@ public actor CodexFinder {
         case .missing: .missing
         }
         otherTools = await OtherTools.look(last: otherTools)
-        return AgentHealth(status, otherTools: otherTools)
+        if otherTools == nil, case .ready = status { return AgentHealth(.unchecked) }
+        return AgentHealth(status, otherTools: otherTools ?? [])
     }
 
     /// Nil as well when it no longer works the way we know. After an update that is found out first.
@@ -78,7 +80,9 @@ public actor CodexFinder {
         guard let stamp = FileStamp(path: command.path) else { return false }
         let last = trials[command.path].flatMap { $0.stamp == stamp ? $0 : nil }
         let sample = SelfCheck.Sample(home: home, version: version, now: Date())
-        if let last, !last.isBroken, last.writer == sample?.writer { return true }
+        // A log that does not even tell who has written it may be the first in a new form. Without any, there is nothing to try.
+        let isNew = sample.map { $0.writer == nil || $0.writer != last?.writer } ?? false
+        if let last, !last.isBroken, !isNew { return true }
         let verdict = await SelfCheck.run(command, sample: sample)
         switch verdict {
         case .fine:

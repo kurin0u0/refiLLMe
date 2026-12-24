@@ -60,6 +60,9 @@ struct LogReader: Sendable {
         return news()
     }
 
+    /// False while a log is half written or just being replaced.
+    var hasReadEverything: Bool { files.values.allSatisfy { $0.log != nil } }
+
     /// Everything that stands still right now.
     var stops: [LoggedStop] { StopFinder(logs: logs).stops() }
 

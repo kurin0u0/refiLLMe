@@ -25,9 +25,12 @@ struct TestContentTests {
         #expect(content(.passed(after: 8)).hasPassed && !content(.at(.answer)).hasPassed)
         #expect(content(.stuck(at: .quota, .exhausted(until: noon + 4 * 3600 + 40 * 60)), in: .chinese).result == "额度用完了，16:40 重置。到时候再测。")
         let others: [ConnectionTest.Trouble] = [
-            .inList, .quotaUnreadable, .conversationUnreadable, .busy, .notSaved, .notSent, .notStarted(isTakenBack: true), .notStarted(isTakenBack: false),
-            .failed, .stoppedByUser, .tooSlow, .cancelled,
+            .inList, .quotaUnreadable, .conversationUnreadable, .busy, .interrupted, .notSaved, .notSent, .notStarted(isTakenBack: true),
+            .notStarted(isTakenBack: false), .failed, .stoppedByUser, .tooSlow, .cancelled,
         ]
-        #expect(Set(others.compactMap { content(.stuck(at: .start, $0)).result }).count == others.count)
+        #expect(Set(others.compactMap { content(.stuck(at: .answer, $0)).result }).count == others.count)
+        // Before the message is out, too slow means something else.
+        let early = [ConnectionTest.Step.quota, .send].map { content(.stuck(at: $0, .tooSlow)).result }
+        #expect(early == Array(repeating: "Codex took too long to answer, so nothing was sent. Test again in a while.", count: 2))
     }
 }

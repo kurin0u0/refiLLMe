@@ -154,8 +154,9 @@ enum Command {
         case notStarted(String)
     }
 
+    /// - Parameter most: About as many bytes of output are kept. The rest is read, and dropped.
     static func run(
-        _ path: String, _ arguments: [String], environment: [String: String]? = nil, limit: Duration
+        _ path: String, _ arguments: [String], environment: [String: String]? = nil, limit: Duration, most: Int = 1 << 20
     ) async -> Result {
         let command: Subprocess
         do {
@@ -167,7 +168,7 @@ enum Command {
         // Read all of it: some commands fail when nobody listens to them.
         var output = Data()
         for await line in command.lines {
-            if output.count < 1 << 20 { output.append(line + [UInt8(ascii: "\n")]) }
+            if output.count < most { output.append(line + [UInt8(ascii: "\n")]) }
         }
         switch await command.waitForEnd() {
         case .exited(let status):

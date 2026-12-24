@@ -59,5 +59,5 @@ App 没有对外的接口，`docs/03-specs/api/` 这次不建。这里写三样�
 | `refillctl scan --all <天数>` | 只读：日志里这些天的每一次额度中断，用来和别的记录对数 |
 | `refillctl quota` | 只读：现在的额度 |
 | `refillctl check [<App 的路径>]` | 只读：Codex 能不能用，自检的结果 |
-| `refillctl test --codex <路径> --conversation <ID>` | 和测试按钮一样，往这个对话发一条，会用掉一点额度。`--limit` 改最多等几秒 |
+| `refillctl test --state <文件夹> --codex <路径> --conversation <ID>` | 和测试按钮一样，往这个对话发一条，会用掉一点额度。也先记在等待列表旁边，App 开着时不发。`--limit` 改最多等几秒 |
 | `refillctl run --state <文件夹> --codex <路径>` | 不带界面跑整条链路，端到端测试用。`--speed` 把等待时间缩短，`--open` 指定用什么代替打开链接 |

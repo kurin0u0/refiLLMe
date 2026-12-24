@@ -406,6 +406,18 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(try store.load(now: Date()).state.tests.isEmpty)
     }
 
+    @Test("9.1: the note stays for as long as nobody can tell what has become of the message", arguments: [
+        (.unclear("cut short"), .notStarted(isTakenBack: false)), (.failed("exit 1"), .notSent),
+    ] as [(SendResult, ConnectionTest.Trouble)])
+    func keepsNote(result: SendResult, trouble: ConnectionTest.Trouble) async throws {
+        let runner = try runner()
+        await runner.start()
+        await agent.answer(sendWith: result)
+        await agent.answer(withdrawWith: .gone)
+        #expect(await Self.test(runner).last == .stuck(at: .send, trouble))
+        #expect(try store.load(now: Date()).state.tests.isEmpty == (trouble == .notSent))
+    }
+
     @Test("9.1: nothing is sent when Codex takes the message of the test at the last moment")
     func testRunsAfterAll() async throws {
         var state = State()

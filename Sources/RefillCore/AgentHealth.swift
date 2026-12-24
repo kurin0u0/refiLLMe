@@ -27,6 +27,8 @@ public struct AgentHealth: Equatable, Sendable {
         case tooOld(version: String, oldest: String)
         /// It is there, but works in a way we do not understand.
         case incompatible
+        /// It works, but nobody can tell whether another tool continues conversations as well.
+        case unchecked
         /// It is there, but refiLLMe has yet to learn how to handle it.
         case notSupportedYet
     }
@@ -53,6 +55,7 @@ public struct AgentHealth: Equatable, Sendable {
         case .missing, .notSupportedYet: .missing
         case .tooOld: .tooOld
         case .incompatible: .incompatible
+        case .unchecked: .unchecked
         }
     }
 }

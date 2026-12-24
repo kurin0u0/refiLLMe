@@ -21,6 +21,8 @@ public struct ConnectionTest: Sendable {
         case conversationUnreadable
         /// The conversation is at work, so the message would have to wait.
         case busy
+        /// The user has stopped its last turn. After that Codex leaves the queue alone, so the message would only lie there.
+        case interrupted
         /// The list cannot be saved, so nothing was sent.
         case notSaved
         case notSent
@@ -28,6 +30,7 @@ public struct ConnectionTest: Sendable {
         case notStarted(isTakenBack: Bool)
         case failed
         case stoppedByUser
+        /// No answer in time. Before the start this means that nothing was sent.
         case tooSlow
         case cancelled
     }
@@ -43,13 +46,14 @@ public struct ConnectionTest: Sendable {
             case .passed: true
             case .at, .stuck(_, .notStarted(isTakenBack: false)): false
             // Nobody has looked into the queue.
-            case .stuck(.quota, _), .stuck(.send, .busy), .stuck(.send, .conversationUnreadable), .stuck(.send, .notSaved): false
+            case .stuck(.quota, _), .stuck(.send, .busy), .stuck(.send, .interrupted), .stuck(.send, .conversationUnreadable),
+                 .stuck(.send, .notSaved): false
             case .stuck: true
             }
         }
     }
 
-    /// For everything together.
+    /// For everything together. Nothing is sent after the first third, or there would be no time to see what becomes of it.
     public var limit: TimeInterval = 180
     /// Kept free at the end, to take the message back.
     public var reserve: TimeInterval = 15
@@ -63,74 +67,114 @@ public struct ConnectionTest: Sendable {
     /// - Parameters:
     ///   - isWanted: Asked again and again. Once it is not, the message is taken back if it has not begun to run.
     ///   - writeDown: Called before a message can be out. Without a note on disk nothing is sent, or a crash could lead to two.
+    ///   - report: Has the last word within the limit. If Codex is still silent by then, what it says later comes after that.
     /// - Returns: The last thing it has reported.
     @discardableResult
     public func run(
         _ message: String, in conversation: String, through agent: any AgentConnector,
         isWanted: @Sendable () async -> Bool = { true }, writeDown: @Sendable () async -> Bool = { true },
-        report: @Sendable (Progress) -> Void
+        report: @escaping @Sendable (Progress) -> Void
     ) async -> Progress {
-        func end(_ progress: Progress) -> Progress {
-            report(progress)
-            return progress
+        let reports = Reports(report)
+        let timeout = Task { [limit] in
+            try await Task.sleep(for: .seconds(limit))
+            reports.timeIsUp()
         }
+        defer { timeout.cancel() }
+        let end = await run(message, in: conversation, through: agent, isWanted: isWanted, writeDown: writeDown, reports)
+        reports.add(end)
+        return end
+    }
 
+    private func run(
+        _ message: String, in conversation: String, through agent: any AgentConnector,
+        isWanted: @Sendable () async -> Bool, writeDown: @Sendable () async -> Bool, _ reports: Reports
+    ) async -> Progress {
         let began = now()
-        report(.at(.quota))
+        let lastSend = began + limit / 3
+        reports.add(.at(.quota))
         switch await agent.quota() {
         case .available: break
-        case .exhausted(_, let resetsAt): return end(.stuck(at: .quota, .exhausted(until: resetsAt)))
-        case .unreadable: return end(.stuck(at: .quota, .quotaUnreadable))
+        case .exhausted(_, let resetsAt): return .stuck(at: .quota, .exhausted(until: resetsAt))
+        case .unreadable: return .stuck(at: .quota, .quotaUnreadable)
         }
 
-        report(.at(.send))
+        reports.add(.at(.send))
         let earlier: String?
         switch await agent.lastTurn(of: conversation) {
-        case .turn(_, .running): return end(.stuck(at: .send, .busy))
+        case .turn(_, .running): return .stuck(at: .send, .busy)
+        case .turn(_, .stopped): return .stuck(at: .send, .interrupted)
         case .turn(let id, _): earlier = id
         case .none: earlier = nil
-        case .unreadable: return end(.stuck(at: .send, .conversationUnreadable))
+        case .unreadable: return .stuck(at: .send, .conversationUnreadable)
         }
         // Before anything is written down, so that a test that ends here leaves no note.
         let queued = await agent.findQueued(in: conversation)
-        if case .unreadable = queued { return end(.stuck(at: .send, .conversationUnreadable)) }
-        guard await writeDown() else { return end(.stuck(at: .send, .notSaved)) }
+        if case .unreadable = queued { return .stuck(at: .send, .conversationUnreadable) }
         var item = queued.item
+        guard item != nil || now() < lastSend else { return .stuck(at: .send, .tooSlow) }
+        guard await writeDown() else { return .stuck(at: .send, .notSaved) }
         // One from an earlier test that could not take it back is enough.
         if item == nil {
-            switch await agent.send(message, to: conversation, ifWanted: isWanted) {
+            let sent = await agent.send(message, to: conversation) { await isWanted() && now() < lastSend }
+            switch sent {
             case .queued(let found): item = found
-            case .notStarted: return end(.stuck(at: .send, await isWanted() ? .notSent : .cancelled))
+            case .notStarted: return .stuck(at: .send, await isWanted() ? now() < lastSend ? .notSent : .tooSlow : .cancelled)
             case .failed, .unclear:
                 // It can be in the queue all the same, or even have been taken already.
                 item = await agent.findQueued(in: conversation).item
-                if item == nil, let trouble = await lost(in: conversation, after: earlier, agent) {
-                    return end(.stuck(at: .send, trouble))
+                let isOver = if case .failed = sent { true } else { false }
+                if item == nil, let trouble = await lost(in: conversation, after: earlier, isOver: isOver, agent) {
+                    return .stuck(at: .send, trouble)
                 }
             }
         }
 
-        report(.at(.start))
+        reports.add(.at(.start))
         var turn: Turn
         switch await start(of: item, in: conversation, after: earlier, before: began + limit - reserve, agent, isWanted) {
         case .turn(let started): turn = started
-        case .trouble(let trouble): return end(.stuck(at: .start, trouble))
+        case .trouble(let trouble): return .stuck(at: .start, trouble)
         }
 
-        report(.at(.answer))
+        reports.add(.at(.answer))
         while true {
             switch turn.state {
-            case .completed: return end(.passed(after: now().timeIntervalSince(began)))
-            case .failed: return end(.stuck(at: .answer, .failed))
-            case .stopped: return end(.stuck(at: .answer, .stoppedByUser))
+            case .completed: return .passed(after: now().timeIntervalSince(began))
+            case .failed: return .stuck(at: .answer, .failed)
+            case .stopped: return .stuck(at: .answer, .stoppedByUser)
             case .running: break
             }
-            guard await isWanted() else { return end(.stuck(at: .answer, .cancelled)) }
-            guard now() < began + limit else { return end(.stuck(at: .answer, .tooSlow)) }
+            guard await isWanted() else { return .stuck(at: .answer, .cancelled) }
+            guard now() < began + limit else { return .stuck(at: .answer, .tooSlow) }
             try? await Task.sleep(for: interval)
             guard case .turn(let id, let state) = await agent.lastTurn(of: conversation) else { continue }
             // With another turn after it, ours is over.
             turn = Turn(id: turn.id, state: id == turn.id ? state : .completed)
+        }
+    }
+
+    /// Passes the reports on, one at a time, and says something itself when the time is up.
+    private final class Reports: @unchecked Sendable {
+        private let lock = NSLock()
+        private let report: @Sendable (Progress) -> Void
+        private var last: Progress?
+
+        init(_ report: @escaping @Sendable (Progress) -> Void) { self.report = report }
+
+        func add(_ progress: Progress) {
+            lock.withLock {
+                last = progress
+                report(progress)
+            }
+        }
+
+        func timeIsUp() {
+            lock.withLock {
+                guard case .at(let step) = last else { return }
+                // The message can be on its way, and what happens to it is not known yet.
+                report(.stuck(at: step, step == .send || step == .start ? .notStarted(isTakenBack: false) : .tooSlow))
+            }
         }
     }
 
@@ -203,11 +247,12 @@ public struct ConnectionTest: Sendable {
     }
 
     /// Sending failed and the message is not in the queue. Nil when it runs already.
-    private func lost(in conversation: String, after earlier: String?, _ agent: any AgentConnector) async -> Trouble? {
+    /// - Parameter isOver: The command has come to its end, so nothing can turn up later.
+    private func lost(in conversation: String, after earlier: String?, isOver: Bool, _ agent: any AgentConnector) async -> Trouble? {
         switch await agent.withdraw(nil, from: conversation) {
         case .withdrawn: return .notStarted(isTakenBack: true)
-        case .failed: return .notStarted(isTakenBack: false)
-        case .gone: break
+        case .gone where isOver: break
+        case .failed, .gone: return .notStarted(isTakenBack: false)
         }
         // It may have been taken a moment ago, so look twice before saying that nothing was sent.
         for attempt in 1...2 {

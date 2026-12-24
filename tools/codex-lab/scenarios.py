@@ -239,7 +239,7 @@ def connection_test(lab):
     check(desktop.say(conversation, "Hello")["status"] == "completed", "the first turn did not work")
 
     def test(limit):
-        done = lab.refill("test", "--codex", lab.codex, "--conversation", conversation, "--open", lab.opener, "--limit", str(limit))
+        done = lab.refill("test", "--state", lab.state, "--codex", lab.codex, "--conversation", conversation, "--open", lab.opener, "--limit", str(limit))
         steps = done.stdout.splitlines()
         print("  " + ", ".join(steps))
         return steps
@@ -252,6 +252,11 @@ def connection_test(lab):
     lab.desktop().resume(conversation)
     time.sleep(12)
     check(lab.sent(conversation) == 1, "the second message was not taken back")
+    # The app has the list. A second program must not send anything next to it.
+    app = lab.app()
+    until("app", lambda: app.lines, 20)
+    check(test(40) == [] and lab.sent(conversation) == 1, "it went past the lock")
+    check(app.quit(), "something was left behind")
     lab.backend.use_up(60)
     check("exhausted" in test(40)[-1], "it did not notice that the quota is used up")
 

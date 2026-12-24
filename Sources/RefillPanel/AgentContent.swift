@@ -52,6 +52,8 @@ public struct AgentContent: Equatable, Identifiable, Sendable {
             detail = texts(.agentTooOldDetail, ["version": version, "oldest": oldest])
         case .incompatible:
             (light, status, detail) = (.bad, texts(.agentIncompatible), texts(.agentIncompatibleDetail))
+        case .unchecked:
+            (light, status, detail) = (.bad, texts(.agentUnchecked), texts(.agentUncheckedDetail))
         case .notSupportedYet:
             (light, status, detail) = (.off, texts(.agentNotSupportedYet), nil)
         }
