@@ -150,12 +150,13 @@ class App:
 
 
 class Lab:
-    def __init__(self, codex, refillctl):
+    def __init__(self, codex, refillctl=None, state=None):
         self.codex, self.refillctl = codex, refillctl
         self.folder = tempfile.TemporaryDirectory(prefix="codex-lab-")
-        self.home, self.work, self.state = (self.path(name) for name in ("home", "garden", "state"))
+        self.home, self.work = self.path("home"), self.path("garden")
+        self.state = state or self.path("state")
         for folder in (self.home, self.work, self.state):
-            os.mkdir(folder)
+            os.makedirs(folder, exist_ok=True)
         self.backend = Backend()
         self.environment = dict(os.environ, CODEX_HOME=self.home, NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
         self.write(os.path.join(self.home, "config.toml"), f'''
@@ -239,6 +240,18 @@ enabled = false
     def app(self, **options):
         self.programs.append(App(self, **options))
         return self.programs[-1]
+
+    def refill(self, *arguments):
+        """Runs refillctl once and returns what it did."""
+        return subprocess.run([self.refillctl, *arguments], env=self.environment, cwd=self.work, capture_output=True, text=True)
+
+    @property
+    def links(self):
+        """Every link refillctl has opened."""
+        if not os.path.exists(self.opened):
+            return []
+        with open(self.opened, encoding="utf-8") as file:
+            return file.read().splitlines()
 
     def saved(self, conversation):
         """The newest record on disk."""

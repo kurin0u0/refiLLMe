@@ -33,12 +33,15 @@ public struct AgentContent: Equatable, Identifiable, Sendable {
     public var isLeftToOther: Bool
     /// Rivals that are there, but switched off according to the user.
     public var harmless: [String]
+    /// Whether the user can send a message to try it out.
+    public var canBeTested: Bool
 
     public init(_ agent: Agent, _ health: AgentHealth, _ settings: Settings, _ texts: Texts) {
         id = agent
         name = texts.name(agent)
         isLeftToOther = settings.unmanaged.contains(agent)
         harmless = health.otherTools.map(\.name).filter(settings.harmlessTools.contains)
+        canBeTested = !isLeftToOther && health.block(agent, settings) == nil
         switch health.status {
         case .ready(let version):
             (light, status, detail) = (.good, texts(.agentReady), texts(.agentVersion, ["version": version]))
@@ -49,6 +52,8 @@ public struct AgentContent: Equatable, Identifiable, Sendable {
             detail = texts(.agentTooOldDetail, ["version": version, "oldest": oldest])
         case .incompatible:
             (light, status, detail) = (.bad, texts(.agentIncompatible), texts(.agentIncompatibleDetail))
+        case .unchecked:
+            (light, status, detail) = (.bad, texts(.agentUnchecked), texts(.agentUncheckedDetail))
         case .notSupportedYet:
             (light, status, detail) = (.off, texts(.agentNotSupportedYet), nil)
         }
@@ -65,6 +70,10 @@ public struct AgentContent: Equatable, Identifiable, Sendable {
                 Rival(name: tool.name, title: texts(.rivalTitle, names), wayOut: texts(.rivalByMenu, names), command: nil, needsWord: true)
             }
         }
-        if !rivals.isEmpty { (light, status) = (.bad, texts(.agentHasRival)) }
+        if !rivals.isEmpty {
+            (light, status) = (.bad, texts(.agentHasRival))
+            // One is known for certain. Whether there are more matters once this one is dealt with.
+            if health.status == .unchecked { detail = nil }
+        }
     }
 }

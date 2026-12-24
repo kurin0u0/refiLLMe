@@ -1,4 +1,5 @@
 import Foundation
+import RefillCore
 import Testing
 @testable import CodexAgent
 
@@ -42,10 +43,59 @@ import Testing
     func look() async throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("refillme-home-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
-        #expect(await OtherTools.look(home: home.path).isEmpty)
+        #expect(await OtherTools.look(home: home.path) == OtherTools.Look(tools: []))
         let agents = home.appendingPathComponent("Library/LaunchAgents")
         try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
         try Data().write(to: agents.appendingPathComponent("com.unsnooze.daemon.plist"))
-        #expect(await OtherTools.look(home: home.path).map(\.name) == ["unsnooze"])
+        let found = await OtherTools.look(home: home.path)
+        #expect(found.tools.map(\.name) == ["unsnooze"])
+        #expect(found.isComplete)
+        // Known without the list of processes, though there may be others.
+        #expect(await OtherTools.look(home: home.path) { nil } == OtherTools.Look(tools: found.tools, isComplete: false))
+    }
+
+    @Test("2.1: what was at work stays at work until the list of processes says otherwise, and there may be more")
+    func remembers() async throws {
+        let nowhere = "/nonexistent-\(UUID().uuidString)"
+        let found = await OtherTools.look(home: nowhere) { ["/x/codex_auto_resume.py run"] }
+        #expect(found.tools.map(\.name) == ["codex_auto_resume.py"])
+        #expect(await OtherTools.look(home: nowhere, last: found.tools) { nil } == OtherTools.Look(tools: found.tools, isComplete: false))
+        #expect(await OtherTools.look(home: nowhere, last: found.tools) { [] } == OtherTools.Look(tools: []))
+        // None the last time is not the same as none now.
+        #expect(await OtherTools.look(home: nowhere) { nil } == OtherTools.Look(tools: [], isComplete: false))
+    }
+
+    /// What a look comes to, one after the other, and what was known before each.
+    private actor Looks {
+        private var results: [OtherTools.Look]
+        private(set) var before: [[OtherTool]] = []
+
+        init(_ results: [OtherTools.Look]) { self.results = results }
+
+        func next(_ last: [OtherTool]) -> OtherTools.Look {
+            before.append(last)
+            return results.removeFirst()
+        }
+    }
+
+    @Test("2.1: as long as nobody can tell, a Codex that works is not ready, whatever was found before")
+    func unchecked() async throws {
+        let (sessions, fake) = (try FakeSessions(), try FakeCodex(answers: Usual.answers()))
+        let tool = OtherTool(name: "unsnooze", exit: .menuBar)
+        let looks = Looks([
+            .init(tools: [], isComplete: false), .init(tools: []), .init(tools: [], isComplete: false),
+            .init(tools: [tool]), .init(tools: [tool], isComplete: false),
+        ])
+        let finder = CodexFinder(clientVersion: "1", home: sessions.home, apps: { [folder = fake.folder] in [folder] }) { await looks.next($0) }
+        #expect(await finder.health() == AgentHealth(.unchecked))
+        #expect(await finder.health() == AgentHealth(.ready(version: "0.180.0")))
+        #expect(await finder.health() == AgentHealth(.unchecked))
+        #expect(await finder.health() == AgentHealth(.ready(version: "0.180.0"), otherTools: [tool]))
+        #expect(await finder.health() == AgentHealth(.unchecked, otherTools: [tool]))
+        #expect(await looks.before == [[], [], [], [], [tool]])
+
+        // Without a Codex that is what has to be said.
+        let nothing = CodexFinder(clientVersion: "1", home: sessions.home, apps: { [] }) { _ in .init(tools: [], isComplete: false) }
+        #expect(await nothing.health() == AgentHealth(.missing))
     }
 }

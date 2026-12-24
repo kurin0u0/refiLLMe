@@ -8,6 +8,8 @@
 	<string>refiLLMe</string>
 	<key>CFBundleExecutable</key>
 	<string>refiLLMe</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.kurin0u0.refillme</string>
 	<key>CFBundleInfoDictionaryVersion</key>

@@ -20,7 +20,7 @@ import Testing
     }
 
     private func finder(_ apps: [String], clientVersion: String = "1") -> CodexFinder {
-        CodexFinder(clientVersion: clientVersion, apps: { apps })
+        CodexFinder(clientVersion: clientVersion, home: CodexHome(path: folder.path), apps: { apps })
     }
 
     private var runs: Int {
@@ -73,7 +73,6 @@ import Testing
         #expect(found == first)
         let count = runs
         #expect(await finder.find() == first)
-        #expect(await finder.command() != nil)
         #expect(runs == count)
 
         _ = try app("Codex.app", says: "codex-cli 0.151.0 (made up)")

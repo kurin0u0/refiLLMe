@@ -71,7 +71,7 @@ public struct Timing: Equatable, Sendable {
     public var turnedAway: TimeInterval = 5 * 60
     /// An answer that takes longer than this is not coming.
     public var answerLimit: TimeInterval = 180
-    /// Keep the Mac awake for a continued turn, but not for ever.
+    /// The Mac is kept awake for a continued turn, but not for ever.
     public var maxRunning: TimeInterval = 6 * 3600
     /// How long a finished stop is remembered.
     public var remember: TimeInterval = 30 * 86400
@@ -85,4 +85,6 @@ public enum Count {
     public static let maxFailedAsks = 21
     public static let maxAttempts = 5
     public static let maxTurnedAway = 3
+    /// Looks into the queue once a turn has begun, to learn whether it is ours.
+    static let maxLooks = 3
 }

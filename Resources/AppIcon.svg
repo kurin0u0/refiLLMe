@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFDF8"/><stop offset="1" stop-color="#F6E7CC"/>
+    </linearGradient>
+    <linearGradient id="drink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FBC24A"/><stop offset="1" stop-color="#EE9F14"/>
+    </linearGradient>
+    <filter id="shade" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+    <clipPath id="inside"><path d="M 327 262 L 697 262 L 645.6 737 L 378.4 737 Z"/></clipPath>
+  </defs>
+  <!-- AppIcon.icns is drawn from this. The rounded square of macOS is 824 wide in the middle of 1024. -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#wall)" filter="url(#shade)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="#000" stroke-opacity="0.06" stroke-width="3"/>
+  <!-- The drink, and a last drop on its way into the glass. -->
+  <g clip-path="url(#inside)"><rect x="300" y="478" width="430" height="300" fill="url(#drink)"/></g>
+  <path d="M 512 300 C 545 348 560 372 560 398 A 48 48 0 1 1 464 398 C 464 372 479 348 512 300 Z" fill="url(#drink)"/>
+  <!-- The glass, the same as in the menu bar. -->
+  <path d="M 314 250 L 710 250 L 655 750 L 369 750 Z" fill="none" stroke="#2B2B2E" stroke-width="46" stroke-linejoin="round"/>
+</svg>

@@ -28,6 +28,25 @@ enum Gallery {
             windows.append(await picture(of: SettingsView(model: model), appearance))
         }
         save(join(windows), to: folder.appending(path: "windows.png"))
+        save(join(await tests()), to: folder.appending(path: "tests.png"))
+    }
+
+    /// The sheet of the test button, from the first look to the result.
+    private static func tests() async -> [NSBitmapImageRep] {
+        let titles = ["zh-Hans": ["修复支付回调", "写周报脚本"], "en": ["Fix the payment callback", "Weekly report script"]]
+        let steps: [(String, NSAppearance.Name, ConnectionTest.Progress?)] = [
+            ("zh-Hans", .aqua, nil), ("zh-Hans", .aqua, .at(.start)), ("zh-Hans", .aqua, .passed(after: 8.4)),
+            ("en", .darkAqua, .stuck(at: .start, .notStarted(isTakenBack: true))),
+        ]
+        var pictures: [NSBitmapImageRep] = []
+        for (language, appearance, progress) in steps {
+            let conversations = (titles[language] ?? []).enumerated().map { index, title in
+                Conversation(id: String(index), title: title, lastUsed: Date() - Double(index + 1) * 4000)
+            }
+            let run = TestRun(.codex, conversations: conversations, progress: progress)
+            pictures.append(await picture(of: TestView(run: run, texts: Texts(language: language)) {}, appearance))
+        }
+        return pictures
     }
 
     private static func save(_ picture: NSBitmapImageRep, to file: URL) {
@@ -151,7 +170,7 @@ enum Gallery {
                 $0.since = Date() - 90000
             },
         ]
-        return Runner.Snapshot(state: state, settings: chosen, isWaiting: true)
+        return Runner.Snapshot(state: state, settings: chosen)
     }
 
     static func paused(in language: String) -> Runner.Snapshot {

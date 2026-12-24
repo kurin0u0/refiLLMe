@@ -84,8 +84,19 @@
 "banner.missing" = "找不到 {agent}，现在什么都不发。";
 "banner.tooOld" = "{agent} 版本太旧，现在什么都不发。请更新 ChatGPT。";
 "banner.incompatible" = "{agent} 的回答和预期的不一样，现在什么都不发。";
+"banner.unchecked" = "查不到有没有别的工具也在自动继续 {agent}，先什么都不发。";
 "button.choose" = "去选";
 "button.setUp" = "去设置";
+
+/* 退出之前 */
+"quit.title" = "还有对话在等，要退出吗？";
+"quit.text" = "退出以后，额度重置了也不会自动继续。下次打开 refiLLMe，再接着等。";
+"quit.messageTitle" = "有一条消息没能撤回";
+"quit.messageText" = "它可能还排在 Codex 里，退出以后照样会执行。";
+"quit.unsavedTitle" = "列表没能存进硬盘";
+"quit.unsavedText" = "现在退出，刚才的变化就没了。看看硬盘是不是满了。";
+"button.quitAnyway" = "仍然退出";
+"button.cancel" = "取消";
 
 /* 图标，念给用旁白的人听 */
 "icon.idle" = "refiLLMe，没有对话在等";
@@ -111,6 +122,8 @@
 "agent.tooOldDetail" = "现在是 {version}，需要 {oldest} 以上。请更新 ChatGPT。";
 "agent.incompatible" = "用不了";
 "agent.incompatibleDetail" = "它的回答和预期的不一样，所以什么都不发。更新 ChatGPT 或 refiLLMe 也许能解决。";
+"agent.unchecked" = "还没查清";
+"agent.uncheckedDetail" = "查不到有没有别的工具也在自动继续，先什么都不发，几分钟后再查一次。";
 "agent.notSupportedYet" = "还没支持";
 "agent.leftToOther" = "交给别的工具管";
 "agent.hasRival" = "有别的工具在管";
@@ -128,6 +141,37 @@
 "rival.harmless" = "你说过 {tool} 已经不自动继续了";
 "button.undo" = "撤销";
 "button.copy" = "拷贝";
+
+/* 测试按钮 */
+"button.test" = "测试…";
+"test.title" = "测试 {agent}";
+"test.text" = "往一个对话发一条短消息，走一遍额度重置后自动继续的路，再等回复。消息只请它回复「收到」，会用掉一点额度。";
+"test.conversation" = "对话";
+"test.choose" = "选一个";
+"test.noConversation" = "现在没有空闲的对话。先在 ChatGPT 里让一个对话做完，再来测试。";
+"button.sendTest" = "发送";
+"button.testAgain" = "再测一次";
+"button.done" = "完成";
+"test.stepQuota" = "查额度";
+"test.stepSend" = "让消息排上队";
+"test.stepStart" = "等 Codex 开工";
+"test.stepAnswer" = "等它回复";
+"test.passed" = "一切正常，用了 {seconds} 秒。";
+"test.inList" = "这个对话在等待列表里，换一个别的。";
+"test.exhausted" = "额度用完了，{time} 重置。到时候再测。";
+"test.quotaUnreadable" = "问不到额度。看看这台 Mac 有没有联网，ChatGPT 有没有登录。";
+"test.conversationUnreadable" = "Codex 读不了这个对话，换一个试试。";
+"test.busy" = "这个对话正在干活，换一个空闲的。";
+"test.interrupted" = "这个对话上一次是中途打断的，之后 Codex 不会自己处理排队的消息，所以没发。换一个试试。";
+"test.unsettled" = "上次测试的那条消息还没有下落，所以这次没发。过 3 分钟再测，或者换一个对话。";
+"test.notSent" = "Codex 没收下这条消息，什么都没发出去。";
+"test.notStarted" = "Codex 没有按时开工，消息已经撤回。打开 ChatGPT，再测一次。";
+"test.mayStillRun" = "Codex 没有按时开工，消息也没能撤回来，之后可能还会执行。";
+"test.failed" = "Codex 开工了，但是出了错。打开对话看看原因。";
+"test.stoppedByUser" = "回复被打断了。";
+"test.tooSlowToSend" = "Codex 太久没有回答，所以什么都没发。过一会儿再测。";
+"test.tooSlow" = "等了 3 分钟还没有回复，也可能晚点才来。打开对话看看。";
+"test.cancelled" = "已取消。";
 
 /* 首次设置 */
 "setup.title" = "设置 refiLLMe";
@@ -157,6 +201,10 @@
 "settings.loginNeedsApproval" = "还要在系统设置的「登录项」里打开 refiLLMe。";
 "settings.loginImpossible" = "先把 refiLLMe 拖进「应用程序」文件夹，再从那里打开。";
 "button.openSystemSettings" = "打开系统设置";
+"settings.log" = "日志";
+"settings.logDetail" = "refiLLMe 什么时候做了什么，出问题时可以发给别人看。里面没有对话名和对话内容。";
+"button.exportLog" = "导出…";
+"settings.logFile" = "refiLLMe 日志";
 
 /* 设置里的通知一栏 */
 "settings.notifications" = "通知";

@@ -16,6 +16,8 @@ final class Subprocess: @unchecked Sendable {
     private let process = Process()
     private let input = Pipe()
     private let complaints = Complaints()
+    /// Over when all of them have been read.
+    private let complaining: AsyncStream<Void>
     private let end: AsyncStream<End>
     private var watchdog: Task<Void, Never>?
 
@@ -29,7 +31,8 @@ final class Subprocess: @unchecked Sendable {
         let errors = Pipe()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
-        process.environment = environment
+        // On a Mac, setting it to nil starts the command with nothing at all instead of what this program has.
+        if let environment { process.environment = environment }
         // The folder this program was started in can be gone or on a slow disk.
         process.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
         process.standardInput = input
@@ -37,14 +40,19 @@ final class Subprocess: @unchecked Sendable {
         process.standardError = errors
 
         let (lines, line) = AsyncStream.makeStream(of: Data.self)
+        let (complaining, silent) = AsyncStream.makeStream(of: Void.self)
         let (end, ended) = AsyncStream.makeStream(of: End.self)
         self.lines = lines
+        self.complaining = complaining
         self.end = end
         process.terminationHandler = { process in
             ended.yield(process.terminationReason == .exit ? .exited(process.terminationStatus) : .killed)
             ended.finish()
             // Something the command left behind can hold on to its output. Do not wait for that.
-            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { line.finish() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
+                line.finish()
+                silent.finish()
+            }
         }
         try Self.withSignals { try process.run() }
 
@@ -63,6 +71,7 @@ final class Subprocess: @unchecked Sendable {
         }
         Thread.detachNewThread { [complaints] in
             Self.read(errors.fileHandleForReading) { complaints.add($0) }
+            silent.finish()
         }
         watchdog = Task { [weak self] in
             do { try await Task.sleep(for: limit) } catch { return }
@@ -76,8 +85,11 @@ final class Subprocess: @unchecked Sendable {
 
     func closeInput() { try? input.fileHandleForWriting.close() }
 
-    /// The beginning of what the command wrote to its error output.
-    var complaint: String { complaints.text }
+    /// The beginning of what the command wrote to its error output, once it has written everything.
+    func complaint() async -> String {
+        for await _ in complaining {}
+        return complaints.text
+    }
 
     func waitForEnd() async -> End {
         for await end in end {
@@ -153,8 +165,9 @@ enum Command {
         case notStarted(String)
     }
 
+    /// - Parameter most: About as many bytes of output are kept. The rest is read, and dropped.
     static func run(
-        _ path: String, _ arguments: [String], environment: [String: String]? = nil, limit: Duration
+        _ path: String, _ arguments: [String], environment: [String: String]? = nil, limit: Duration, most: Int = 1 << 20
     ) async -> Result {
         let command: Subprocess
         do {
@@ -166,11 +179,11 @@ enum Command {
         // Read all of it: some commands fail when nobody listens to them.
         var output = Data()
         for await line in command.lines {
-            if output.count < 1 << 20 { output.append(line + [UInt8(ascii: "\n")]) }
+            if output.count < most { output.append(line + [UInt8(ascii: "\n")]) }
         }
         switch await command.waitForEnd() {
         case .exited(let status):
-            return .ended(status: status, output: String(decoding: output, as: UTF8.self), complaint: command.complaint)
+            return .ended(status: status, output: String(decoding: output, as: UTF8.self), complaint: await command.complaint())
         case .killed:
             return .cutShort
         }

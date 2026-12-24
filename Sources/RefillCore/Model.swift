@@ -91,6 +91,19 @@ public struct NewTurn: Codable, Equatable, Sendable {
     }
 }
 
+/// One the user can pick.
+public struct Conversation: Equatable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var title: String
+    public var lastUsed: Date
+
+    public init(id: String, title: String, lastUsed: Date) {
+        self.id = id
+        self.title = title
+        self.lastUsed = lastUsed
+    }
+}
+
 // MARK: - Answers from an agent
 
 public enum QuotaAnswer: Equatable, Sendable {
@@ -121,7 +134,7 @@ public enum QueueAnswer: Equatable, Sendable {
     case missing
     case unreadable(String)
 
-    var item: String? {
+    public var item: String? {
         if case .found(let item) = self { item } else { nil }
     }
 }
@@ -131,4 +144,19 @@ public enum WithdrawResult: Equatable, Sendable {
     /// No longer in the queue: the agent has already taken it.
     case gone
     case failed(String)
+}
+
+/// The newest turn of a conversation.
+public enum LastTurn: Equatable, Sendable {
+    public enum State: Equatable, Sendable {
+        case running
+        case completed
+        case failed
+        /// By the user.
+        case stopped
+    }
+
+    case turn(id: String, State)
+    case none
+    case unreadable(String)
 }

@@ -36,13 +36,14 @@ import Testing
         record.newTurn = NewTurn(id: "t2", startedAt: date, starter: .user)
         #expect(untouched(record, plain) == [])
 
-        let chain = Chain(startedTurn: "t2", continuedAt: date, inARow: 4, turnedAway: 2)
+        let chain = Chain(startedTurn: "t2", continuedAt: date, inARow: 4, turnedAway: 2, isRunning: true)
         #expect(untouched(chain, Chain(startedTurn: "", continuedAt: date + 1)) == [])
 
         var state = State()
         state.isPaused = true
         state.records = [record]
         state.chains = ["c9": chain]
+        state.tests = ["c8": TestMessage(agent: .antigravity, sentAt: date)]
         #expect(untouched(state, State()) == ["version"])
         #expect(try afterSaving(state) == state)
     }

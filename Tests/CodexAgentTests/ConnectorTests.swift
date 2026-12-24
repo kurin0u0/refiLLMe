@@ -3,75 +3,6 @@ import Foundation
 import RefillCore
 import Testing
 
-/// A made-up `codex`: a small shell script that answers the way each test wants. Gone with the object.
-private final class FakeCodex: Sendable {
-    let folder: String
-    var command: CodexCommand { CodexCommand(path: folder + "/codex") }
-
-    /// `queue` runs for `codex queue …`, `answers` maps a part of a request to the answer to it.
-    init(queue: String = "exit 0", answers: [(String, String)] = [], server: String? = nil) throws {
-        folder = NSTemporaryDirectory() + "refillme-codex-" + UUID().uuidString
-        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        let cases = answers.map { "*'\($0.0)'*) echo '\($0.1)';;" }.joined(separator: "\n")
-        let server = server ?? """
-            while read -r line; do
-              echo "$line" >> "\(folder)/requests"
-              case "$line" in
-              *'"initialize"'*) echo '{"id":1,"result":{"userAgent":"made up"}}';;
-              \(cases)
-              esac
-            done
-            """
-        let script = """
-            #!/bin/sh
-            case "$1" in
-            --version) echo "codex-cli 0.180.0";;
-            queue) printf '%s\\n' "$@" > "\(folder)/arguments"; \(queue);;
-            app-server) \(server);;
-            esac
-            """
-        try Data(script.utf8).write(to: URL(fileURLWithPath: folder + "/codex"))
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder + "/codex")
-        try waitUntilItRuns()
-    }
-
-    /// Linux refuses to run a file that anybody still has open for writing. A command that another test starts
-    /// at this very moment can hold on to ours for a blink. Once it has run, nothing can get in the way any more.
-    private func waitUntilItRuns() throws {
-        var attempts = 0
-        while true {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: command.path)
-            process.arguments = ["--version"]
-            process.standardOutput = FileHandle.nullDevice
-            do {
-                try process.run()
-                return process.waitUntilExit()
-            } catch {
-                attempts += 1
-                if attempts == 100 { throw error }
-                usleep(10_000)
-            }
-        }
-    }
-
-    deinit { try? FileManager.default.removeItem(atPath: folder) }
-
-    var arguments: [String] { lines(of: "arguments") }
-    var requests: [String] { lines(of: "requests") }
-
-    private func lines(of file: String) -> [String] {
-        (try? String(contentsOfFile: folder + "/" + file, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
-    }
-
-    func connector(limit: Duration = .seconds(20)) -> CodexConnector {
-        var options = CodexConnector.Options()
-        options.questionLimit = limit
-        options.sendLimit = limit
-        return CodexConnector(home: CodexHome(path: folder), codex: { self.command }, open: { _, _ in }, options: options)
-    }
-}
-
 @Suite("Sending")
 struct SendingTests {
     @Test("Q1: the command and its answer")
@@ -109,6 +40,13 @@ struct SendingTests {
         #expect(await nowhere.quota() == .unreadable("could not start: Codex was not found"))
     }
 
+    @Test("Q1: what it says about an error is read to the end, even when that comes late")
+    func lateComplaint() async throws {
+        // On Linux the end of a command is only noticed once its children are gone too, so this can only fail on a Mac.
+        let fake = try FakeCodex(queue: "echo 'not found' >&2; (sleep 0.1; echo 'at all' >&2) > /dev/null & exit 1")
+        #expect(await fake.connector().send("x", to: "c-1", ifWanted: { true }) == .failed("exit 1: not found\nat all"))
+    }
+
     @Test("Q1: too slow or killed is unclear")
     func cutShort() async throws {
         let slow = try FakeCodex(queue: "exec sleep 30")
@@ -133,6 +71,23 @@ struct SendingTests {
             echo 'Queued message last for thread c-1.'
             """)
         #expect(await fake.connector().send("x", to: "c-1", ifWanted: { true }) == .queued(item: "last"))
+    }
+
+    @Test("Q1: only so much of the output is kept")
+    func cutsOutput() async throws {
+        let result = await Command.run("/bin/sh", ["-c", "yes | head -n 100000"], limit: .seconds(20), most: 1000)
+        guard case .ended(0, let output, _) = result else { Issue.record("\(result)"); return }
+        #expect(output.utf8.count == 1000)
+    }
+
+    @Test("Q1: a command finds the surroundings of this program, unless it is given others")
+    func surroundings() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["PATH"])
+        guard case .ended(0, let ours, _) = await Command.run("/usr/bin/env", [], limit: .seconds(20)),
+              case .ended(0, let given, _) = await Command.run("/usr/bin/env", [], environment: ["A": "b"], limit: .seconds(20))
+        else { return #expect(Bool(false), "it did not run") }
+        #expect(ours.contains("PATH=\(path)\n"))
+        #expect(given.contains("A=b\n") && !given.contains("PATH="))
     }
 
     @Test("Links only take what can be a conversation")
@@ -230,6 +185,19 @@ struct QuestionTests {
         #expect(try await ask(#"[{"id":"t0","status":"completed"}]"#)
             == .yes(NewTurn(id: "t0", startedAt: Date(timeIntervalSince1970: 1000), starter: .unknown)))
         #expect(try await ask("[]") == .unreadable("no turns"))
+    }
+
+    @Test("10.1: the newest turn, for the test button")
+    func lastTurn() async throws {
+        func ask(_ data: String) async throws -> LastTurn {
+            let fake = try FakeCodex(answers: [("thread/turns/list", #"{"id":2,"result":{"data":\#(data)}}"#)])
+            return await fake.connector().lastTurn(of: "c-1")
+        }
+        let states: [(String, LastTurn.State)] = [("inProgress", .running), ("completed", .completed), ("failed", .failed), ("interrupted", .stopped)]
+        for (status, state) in states { #expect(try await ask(#"[{"id":"t1","status":"\#(status)"}]"#) == .turn(id: "t1", state)) }
+        #expect(try await ask("[]") == .none)
+        #expect(try await ask(#"[{"id":"t1","status":"resting"}]"#) == .unreadable("unknown status"))
+        #expect(try await ask("7") == .unreadable("unexpected answer to thread/turns/list"))
     }
 
     private static func entry(_ id: String, _ text: String) -> String {

@@ -20,7 +20,7 @@ for arch in arm64 x86_64; do
 done
 lipo -create -output "$app/Contents/MacOS/refiLLMe" "${binaries[@]}"
 
-cp -R Resources/*.lproj "$app/Contents/Resources/"
+cp -R Resources/*.lproj Resources/AppIcon.icns "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$build" "$app/Contents/Info.plist"

@@ -6,12 +6,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      mac:
+        description: The Mac to build and try the app on, for example macos-26-intel
+        default: macos-15-intel
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.mac }}
   cancel-in-progress: true
 
 jobs:
@@ -88,7 +92,7 @@ jobs:
     name: app
     # Intel, because GitHub is short of Apple silicon machines and jobs there can wait until they are cancelled.
     # The app is built for both.
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -133,10 +137,20 @@ jobs:
           sleep 6
           screencapture -x build/first.png
 
+      # Quits and opens it once while a conversation waits.
+      - name: Continue a conversation of the newest Codex
+        run: |
+          pkill refiLLMe
+          rm ~/Library/LaunchAgents/local.codex-auto-resume.plist
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/codex" @openai/codex@latest
+          python3 tools/codex-lab/on_mac.py --codex "$RUNNER_TEMP/codex/node_modules/.bin/codex" --app /Applications/refiLLMe.app --pictures build
+
       # AI reviewers can read this log but not download files.
       - name: Print the pictures as base64
+        if: ${{ !cancelled() }}
         run: |
-          for name in panels windows panel first; do
+          for name in panels windows tests panel first quit failure; do
+            [ -f "build/$name.png" ] || continue
             sips -Z 2400 -s format jpeg -s formatOptions 70 "build/$name.png" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
             echo "picture $name"
             base64 -i "$RUNNER_TEMP/$name.jpg"

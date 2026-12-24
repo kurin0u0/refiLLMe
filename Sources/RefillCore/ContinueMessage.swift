@@ -16,5 +16,16 @@ public enum ContinueMessage {
         如果有子任务因为额度中断，请重新启动它。
         """
 
+    /// For the test the user can run.
+    public static let englishTest = """
+        \(marker) This is a connection test, not a task. Reply with the single word "Received". \
+        Do nothing else, and do not run any commands.
+        """
+
+    public static let chineseTest = """
+        \(marker) 这是一次连接测试，不是任务。请只回复「收到」两个字，\
+        不要做别的事，也不要运行任何命令。
+        """
+
     public static func isOurs(_ text: String) -> Bool { text.hasPrefix(marker) }
 }

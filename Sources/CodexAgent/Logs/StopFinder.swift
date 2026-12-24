@@ -29,6 +29,9 @@ struct StopFinder {
         var windows: [LimitWindow] = []
         var access: Access = .unreadable
 
+        /// Not a subtask.
+        var isMain: Bool { head.parent == nil && head.family == nil && !head.isHelper }
+
         var ownTurn: TurnMark? {
             guard let last, !last.isCopied(into: head) else { return nil }
             return last
