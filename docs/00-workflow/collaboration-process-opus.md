@@ -12,9 +12,9 @@
 | --- | --- | --- | --- |
 | Owner | 产品经理 | 提需求；定稿、排优先级；拍板方案的范围和排期；接 Claude 拿不准或身为当事方的分歧；批准高危操作；在预发上验收；收发布报告；看数据、定复盘 | — |
 | Claude | 技术负责人 · 前端 | 起草需求文档；领需求；出技术方案，并把三份方案合成一份；出设计稿、定接口契约、拆派活单；领前端的单；裁决审阅分歧；验收不过或指标异常时定位并退单；核实线上；写复盘初稿 | `-opus` |
-| Gemini | 数据 · 评审 | 处理数据需求单（爬取、清洗、标注、抽检、分析报告）；独立出一份方案；审设计稿的交互和文案；默认的审阅方一，代码和逻辑都看，不只看数据；领数据、评测的单；上线后拉数据做分析 | `-neon` |
+| Gemini | 数据 · 评审 | 处理数据需求单（爬取、清洗、标注、抽检、分析报告）；独立出一份方案；审设计稿的交互和文案；默认的审阅方一，代码和逻辑都看，不只看数据；领数据、评测的单，数据库也归它；Grok 接入以前还领运维的单；上线后拉数据做分析 | `-neon` |
 | ChatGPT | 后端 · 算法 | 评估方案的可行性和工作量；Claude 写的单由它当审阅方二；领后端、算法的单 | `-astra` |
-| Grok | 运维 · 发布 | 领运维的单，配置写成代码；部署预发、跑冒烟；灰度、盯监控、全量发布、回滚 | 首次提交前登记 |
+| Grok | 运维 · 发布 | 领运维的单，配置写成代码；部署预发、跑冒烟；灰度、盯监控、全量发布、回滚。还没接入，下文写 Grok 的地方先由 Gemini 做（Owner 2026-12-24 定） | 首次提交前登记 |
 | DeepSeek | 救火队长 | 平时待命，可以顶任何一个位置，见[第 9 节](#9-deepseek-救火) | 首次提交前登记 |
 
 后缀用模型名，不用工具名。表里是各角色现在用的后缀：Antigravity 里的 Gemini 用 `-neon`，Codex 用 `-astra`。换了模型就换后缀，同时更新这张表。
@@ -104,20 +104,21 @@ flowchart TD
 
 ### 6.1 按目录派单
 
-Claude 拆完单，按目录派给负责人：Claude 领前端的单，Gemini 领数据、评测的单，ChatGPT 领后端、算法的单，Grok 领运维的单（配置写成代码，一单一分支）。
+Claude 拆完单，按目录派给负责人：Claude 领前端的单，Gemini 领数据、评测的单（包括数据库），ChatGPT 领后端、算法的单，Grok 领运维的单（配置写成代码，一单一分支），它接入以前由 Gemini 领。
 
 | 目录 | 放什么 | 负责人 |
 | --- | --- | --- |
-| `Sources/refiLLMe/`、`Resources/`、两份 README、`tools/docs/`、`docs/02-design/frontend/`、`docs/03-specs/frontend/` | 菜单栏图标和面板、设置页、首次设置向导、通知和中英文文案 | Claude |
-| `tools/codex-lab/`、`docs/03-specs/data/` | 编的日志和报错样本、假的额度后端、端到端测试 | Gemini |
-| `Sources/RefillCore/`、`Sources/CodexAgent/`、`Sources/refillctl/`、`Tests/`，以后的 Antigravity 插件 | 中断识别、重置时间和额度确认、等待列表和去重、权限判断、本机记录 | ChatGPT |
-| `.github/workflows/`、`tools/app/`、`Package.swift` | 编译打包、签名公证、发布和更新脚本 | Grok |
+| `Sources/refiLLMe/`、`Sources/RefillPanel/`、`Resources/`、两份 README、`tools/docs/`、`docs/02-design/frontend/`、`docs/03-specs/frontend/` | 菜单栏图标和面板、设置页、首次设置向导、通知和中英文文案 | Claude |
+| `Sources/RefillRuntime/` 里存盘和记日志的部分、`tools/codex-lab/`、`docs/03-specs/data/` | 等待列表、设置和日志怎么存，编的日志和报错样本、假的额度后端、端到端测试 | Gemini |
+| `Sources/RefillCore/`、`Sources/CodexAgent/`、`Sources/RefillRuntime/` 的其余部分、`Sources/refillctl/`、`Tests/`，以后的 Antigravity 插件 | 中断识别、重置时间和额度确认、等待列表和去重、权限判断、发送和核对 | ChatGPT |
+| `.github/workflows/`、`tools/app/`、`Package.swift` | 编译打包、签名公证、发布和更新脚本 | Grok，接入以前是 Gemini |
 | `docs/00-workflow/`、`docs/01-requirements/`、根目录的说明文件 | 流程、需求、说明。每张单按规则 4 追加 `CHANGELOG.md`、更新 README 不受此限 | Claude 起草，Owner 定 |
 
 - 每个需求自己的分工写在它的 Spec 里，和上表不一样时以 Spec 为准。
 - 一单一个短分支，一两天内合；没做完的功能先藏在开关后面。功能开关在生产环境默认关，全量发布后删掉开关和旧代码。
 - 跨目录的单，由主要改动所在目录的负责人领。
 - 负责人还没接入仓库，或者一天内没有领，Claude 可以先领，在派活单里留言。作者换了，审阅位按 6.3 第 3 步重新选。
+- 派给 ChatGPT 的后端单用 GPT-6.3 Astra，强度用 High。开工前和中途都看一眼它的 5 小时额度，快到上限就停下，等重置了再继续。
 - 运维的单把配置写成代码，改 workflow 或打包、发布脚本，不在机器上手改。
 
 ### 6.2 风险等级

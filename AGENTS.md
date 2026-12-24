@@ -4,7 +4,7 @@
 
 在本仓库工作的所有 AI Agent 开始前先读 [CONTRIBUTING.md](CONTRIBUTING.md)、[多 Agent 协作流程 v2](docs/00-workflow/collaboration-process-opus.md) 和 [Agent 分支、提交与文档命名规则](docs/00-workflow/agent-workflow.md)。要做什么见 [PRD](docs/01-requirements/prd-opus.md)。
 
-先在[角色表](docs/00-workflow/collaboration-process-opus.md#1-角色)里找到自己：Claude 是技术负责人兼前端，Gemini 负责数据和评审，ChatGPT 负责后端和算法，Grok 负责运维和发布，DeepSeek 是救火队长，可以顶任何位置。Owner 是产品经理。
+先在[角色表](docs/00-workflow/collaboration-process-opus.md#1-角色)里找到自己：Claude 是技术负责人兼前端，Gemini 负责数据、数据库和评审，ChatGPT 负责后端和算法，Grok 负责运维和发布（接入以前由 Gemini 做），DeepSeek 是救火队长，可以顶任何位置。Owner 是产品经理。
 
 ## 开工
 
