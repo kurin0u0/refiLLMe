@@ -40,6 +40,12 @@ struct SendingTests {
         #expect(await nowhere.quota() == .unreadable("could not start: Codex was not found"))
     }
 
+    @Test("Q1: what it says about an error is read to the end, even when that comes late")
+    func lateComplaint() async throws {
+        let fake = try FakeCodex(queue: "echo 'not found' >&2; (sleep 0.1; echo 'at all' >&2) > /dev/null & exit 1")
+        #expect(await fake.connector().send("x", to: "c-1", ifWanted: { true }) == .failed("exit 1: not found\nat all"))
+    }
+
     @Test("Q1: too slow or killed is unclear")
     func cutShort() async throws {
         let slow = try FakeCodex(queue: "exec sleep 30")

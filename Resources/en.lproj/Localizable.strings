@@ -163,6 +163,7 @@
 "test.conversationUnreadable" = "Codex cannot read this conversation. Choose another one.";
 "test.busy" = "This conversation is at work. Choose another one.";
 "test.interrupted" = "The last turn of this conversation was interrupted. After that Codex does not start on queued messages, so nothing was sent. Choose another one.";
+"test.unsettled" = "It is not clear yet what has become of the message from the last test, so nothing was sent. Test again in 3 minutes, or choose another conversation.";
 "test.notSent" = "Codex did not take the message, so nothing was sent.";
 "test.notStarted" = "Codex did not start on it in time, so the message has been taken back. Open the ChatGPT app and test again.";
 "test.mayStillRun" = "Codex did not start on it in time, and the message could not be taken back. It may still run later.";

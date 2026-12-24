@@ -163,6 +163,7 @@
 "test.conversationUnreadable" = "Codex 读不了这个对话，换一个试试。";
 "test.busy" = "这个对话正在干活，换一个空闲的。";
 "test.interrupted" = "这个对话上一次是中途打断的，之后 Codex 不会自己处理排队的消息，所以没发。换一个试试。";
+"test.unsettled" = "上次测试的那条消息还没有下落，所以这次没发。过 3 分钟再测，或者换一个对话。";
 "test.notSent" = "Codex 没收下这条消息，什么都没发出去。";
 "test.notStarted" = "Codex 没有按时开工，消息已经撤回。打开 ChatGPT，再测一次。";
 "test.mayStillRun" = "Codex 没有按时开工，消息也没能撤回来，之后可能还会执行。";

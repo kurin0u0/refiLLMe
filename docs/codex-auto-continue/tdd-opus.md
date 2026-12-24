@@ -65,7 +65,7 @@
 | L9 | 权限：完全访问、普通、缺字段、没见过的值、审批设置是没见过的词、没见过的对象或者别的类型 |
 | L10 | 来源：桌面版、命令行、编辑器、没见过的 |
 | L11 | 对话名：改过名、不在索引里 |
-| Q1 | 命令成功、报错、超时、找不到、输出很多；环境变量照旧带过去；启动前发现不要发了 |
+| Q1 | 命令成功、报错、超时、找不到、输出很多，报错读到最后一行；环境变量照旧带过去；启动前发现不要发了 |
 | Q2 | 额度接口：恢复、5 小时用完、周用完、报错、没回答；重置时间刚过，服务器还没更新；几天前的中断不套用今天的额度 |
 | Q3 | 撤回：撤掉了、已经不在队列里、接口没了 |
 | Q4 | 对话有没有往前走：新回合、原来那个回合又在跑、被用户停下、查不到 |
@@ -93,7 +93,7 @@
 
 | 编号 | 用例 |
 | --- | --- |
-| T1 | 从头走到尾；额度用完、问不到、对话在忙、刚被用户打断、读不了、问得太久，都不发；上次测试的消息还在排队，就接着等它，不再发 |
+| T1 | 从头走到尾；额度用完、问不到、对话在忙、刚被用户打断、读不了、问得太久，都不发；上次测试的消息还在排队，就接着等它，不再发；上次那条没有下落，3 分钟内不再发，重启过也一样 |
 | T2 | 命令报错但是已经发出去，照样往下等；没发出去，说清楚；看不清有没有发出去、命令被掐断，就说可能还会执行，记的那一笔也留着 |
 | T3 | 用户抢先开了新回合：撤回来，不把它当成测试的。没人接手：先后用两种链接打开，3 分钟以内撤回来；撤不回来说明白；最后一刻被接走也算；命令卡住，3 分钟到了也有结果 |
 | T4 | 中途取消就撤回 |
@@ -133,4 +133,4 @@
 | 6 | `Tests/RefillPanelTests/`（P1 到 P5）、`Tests/CodexAgentTests/CodexFinderTests.swift`（F1）；GitHub 的 Mac 打开 App 截图 | 全部 178 个测试通过。菜单栏图标、浅色和深色的面板、中英文、暂停和空列表都看过图。点对话名打开 Codex、系统通知要在 Owner 的 Mac 上确认 |
 | 7 | `AgentHealthTests`、`OtherToolsTests`、`AgentContentTests`、`PanelContentTests`；GitHub 的 Mac 上放一个旧脚本的登录启动文件，再真的打开 App | 全部 195 个测试通过。首次设置和设置页的中英文、深浅色都看过图。在 Owner 的 Mac 上认出旧脚本，要最后确认 |
 | 8 | `EngineTests`（E9、E16、E20）、`RunnerTests`、`SleepWatchTests`、`OtherToolsTests`、`QuitQuestionTests`；`tools/codex-lab/on_mac.py` 在 GitHub 的 Mac 上跑 | 全部 219 个测试通过，随机测试跑过 4 万个世界，查出再发一条以后还按旧的编号去撤，已改。`on_mac.py` 查出 Mac 上启动命令时环境变量一个也没带过去，Codex 找不到登录信息，已改 |
-| 9 | `SelfCheckTests`（F2、F3）、`LogReaderTests`（L12）、`ConnectionTestTests`（T1 到 T4）、`RunnerTests` 和 `EngineTests`（T5）、`EventLogTests`（G1、G2）、`TestContentTests`（P9）；端到端 `check` 和 `test` | 全部 271 个测试通过，随机测试跑过 4 万个世界。真的 Codex 0.180.0 通过自检，测试按钮的消息 11 秒收到回复，Codex 没开着时撤了回来 |
+| 9 | `SelfCheckTests`（F2、F3）、`LogReaderTests`（L12）、`ConnectionTestTests`（T1 到 T4）、`RunnerTests` 和 `EngineTests`（T5）、`EventLogTests`（G1、G2）、`TestContentTests`（P9）；端到端 `check` 和 `test` | 全部 274 个测试通过，随机测试跑过 4 万个世界。真的 Codex 0.180.0 通过自检，测试按钮的消息 11 秒收到回复，Codex 没开着时撤了回来 |

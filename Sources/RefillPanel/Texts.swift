@@ -167,6 +167,7 @@ public struct Texts: Sendable {
         case testConversationUnreadable = "test.conversationUnreadable"
         case testBusy = "test.busy"
         case testInterrupted = "test.interrupted"
+        case testUnsettled = "test.unsettled"
         case testNotSent = "test.notSent"
         case testNotStarted = "test.notStarted"
         case testMayStillRun = "test.mayStillRun"

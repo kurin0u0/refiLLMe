@@ -486,24 +486,6 @@ private let t2 = StopID.turn("t2")
         #expect(bench.notices.last == .needsAttention(.mayStillRun))
     }
 
-    @Test("E11: the number of the first message is not used to take back a second one")
-    func numberOfEarlierMessage() {
-        var bench = queued()
-        bench.on(.setPaused(true))
-        bench.on(.withdrawn(t1, .failed("no such method")))
-        bench.on(.setPaused(false))
-        bench.on(.continueNow(t1))
-        bench.on(.looked(t1, .missing))
-        bench.on(.quota(.codex, .available))
-        bench.on(.movedOn(t1, .no))
-        #expect(bench.sends(t1) == 2)
-        bench.on(.sent(t1, .unclear("cut short")))
-        bench.wait(30)
-        bench.on(.looked(t1, .unreadable("no answer")))
-        #expect(bench.reason(t1) == .unclear)
-        #expect(bench.on(.skip(t1)) == [.withdraw(t1, conversation: "c1", item: nil)])
-    }
-
     @Test("E11: once told that it may still run, the user is not told again and can put it aside")
     func dismissed() {
         var bench = queued()

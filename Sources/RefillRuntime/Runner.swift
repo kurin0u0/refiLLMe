@@ -185,11 +185,17 @@ public actor Runner {
         }
         defer { tested.remove(conversation) }
         handle(.test(agent, conversation: conversation, .begins))
-        let end = await test.run(message, in: conversation, through: connector, isWanted: isWanted, writeDown: {
+        let end = await test.run(message, in: conversation, through: connector, isWanted: isWanted, isSettled: {
+            await self.isTestSettled(in: conversation)
+        }, writeDown: {
             await self.writeDownTest(in: conversation, of: agent)
         }, report: report)
         if end.leavesNothing { handle(.test(agent, conversation: conversation, .isGone)) }
         handle(.test(agent, conversation: conversation, .ends))
+    }
+
+    private func isTestSettled(in conversation: String) -> Bool {
+        engine.testSettles(in: conversation).map { $0 <= hooks.now() } ?? true
     }
 
     /// False when the note is not on disk. Then nothing goes out, so it is dropped again, unless an earlier message still is out.
@@ -206,6 +212,7 @@ public actor Runner {
         guard let agent = engine.state.tests[conversation]?.agent, let connector = connectors[agent] else { return nil }
         let result = await connector.withdraw(nil, from: conversation)
         if case .failed(let reason) = result { return reason }
+        guard result == .withdrawn || isTestSettled(in: conversation) else { return "the message of a test can still turn up" }
         handle(.test(agent, conversation: conversation, .isGone))
         // The agent may have taken it just now, and then its turn is about to show up.
         return result == .gone ? "the message of a test has left the queue" : nil

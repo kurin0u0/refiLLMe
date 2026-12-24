@@ -23,6 +23,8 @@ public struct ConnectionTest: Sendable {
         case busy
         /// The user has stopped its last turn. After that Codex leaves the queue alone, so the message would only lie there.
         case interrupted
+        /// What an earlier test has sent can still turn up, and then both messages would run.
+        case unsettled
         /// The list cannot be saved, so nothing was sent.
         case notSaved
         case notSent
@@ -48,6 +50,8 @@ public struct ConnectionTest: Sendable {
             // Nobody has looked into the queue.
             case .stuck(.quota, _), .stuck(.send, .busy), .stuck(.send, .interrupted), .stuck(.send, .conversationUnreadable),
                  .stuck(.send, .notSaved): false
+            // It is not there yet.
+            case .stuck(.send, .unsettled): false
             case .stuck: true
             }
         }
@@ -66,14 +70,15 @@ public struct ConnectionTest: Sendable {
 
     /// - Parameters:
     ///   - isWanted: Asked again and again. Once it is not, the message is taken back if it has not begun to run.
+    ///   - isSettled: Whether nothing can turn up any more from an earlier test here. Only asked when its message is not in the queue.
     ///   - writeDown: Called before a message can be out. Without a note on disk nothing is sent, or a crash could lead to two.
     ///   - report: Has the last word within the limit. If Codex is still silent by then, what it says later comes after that.
     /// - Returns: The last thing it has reported.
     @discardableResult
     public func run(
         _ message: String, in conversation: String, through agent: any AgentConnector,
-        isWanted: @Sendable () async -> Bool = { true }, writeDown: @Sendable () async -> Bool = { true },
-        report: @escaping @Sendable (Progress) -> Void
+        isWanted: @Sendable () async -> Bool = { true }, isSettled: @Sendable () async -> Bool = { true },
+        writeDown: @Sendable () async -> Bool = { true }, report: @escaping @Sendable (Progress) -> Void
     ) async -> Progress {
         let reports = Reports(report)
         let timeout = Task { [limit] in
@@ -81,14 +86,14 @@ public struct ConnectionTest: Sendable {
             reports.timeIsUp()
         }
         defer { timeout.cancel() }
-        let end = await run(message, in: conversation, through: agent, isWanted: isWanted, writeDown: writeDown, reports)
+        let end = await run(message, in: conversation, through: agent, isWanted, isSettled, writeDown, reports)
         reports.add(end)
         return end
     }
 
     private func run(
-        _ message: String, in conversation: String, through agent: any AgentConnector,
-        isWanted: @Sendable () async -> Bool, writeDown: @Sendable () async -> Bool, _ reports: Reports
+        _ message: String, in conversation: String, through agent: any AgentConnector, _ isWanted: @Sendable () async -> Bool,
+        _ isSettled: @Sendable () async -> Bool, _ writeDown: @Sendable () async -> Bool, _ reports: Reports
     ) async -> Progress {
         let began = now()
         let lastSend = began + limit / 3
@@ -112,7 +117,10 @@ public struct ConnectionTest: Sendable {
         let queued = await agent.findQueued(in: conversation)
         if case .unreadable = queued { return .stuck(at: .send, .conversationUnreadable) }
         var item = queued.item
-        guard item != nil || now() < lastSend else { return .stuck(at: .send, .tooSlow) }
+        if item == nil {
+            guard await isSettled() else { return .stuck(at: .send, .unsettled) }
+            guard now() < lastSend else { return .stuck(at: .send, .tooSlow) }
+        }
         guard await writeDown() else { return .stuck(at: .send, .notSaved) }
         // One from an earlier test that could not take it back is enough.
         if item == nil {

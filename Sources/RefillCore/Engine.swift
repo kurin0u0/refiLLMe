@@ -270,6 +270,11 @@ public struct Engine: Sendable {
         }
     }
 
+    /// Until then a message of a test that is not in the queue can still turn up there. Nil without such a message.
+    public func testSettles(in conversation: String) -> Date? {
+        state.tests[conversation].map { $0.sentAt + timing.answerLimit }
+    }
+
     public func record(_ id: StopID) -> Record? {
         state.records.first { $0.id == id }
     }
@@ -890,10 +895,10 @@ public struct Engine: Sendable {
         }
     }
 
-    /// For a record that waits. A message of a test that the app did not see the end of can still turn up for a while.
+    /// For a record that waits.
     private func readyAt(_ record: Record) -> Date? {
-        guard let due = record.due, let test = state.tests[record.stop.conversation] else { return record.due }
-        return max(due, test.sentAt + timing.answerLimit)
+        guard let due = record.due, let settled = testSettles(in: record.stop.conversation) else { return record.due }
+        return max(due, settled)
     }
 
     private func afterReset(_ stop: QuotaStop) -> Date { stop.resetsAt + timing.afterReset }

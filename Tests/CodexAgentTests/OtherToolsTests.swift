@@ -1,4 +1,5 @@
 import Foundation
+import RefillCore
 import Testing
 @testable import CodexAgent
 
@@ -61,5 +62,33 @@ import Testing
         #expect(found?.map(\.name) == ["codex_auto_resume.py"])
         #expect(await OtherTools.look(home: nowhere, last: found) { nil } == found)
         #expect(await OtherTools.look(home: nowhere, last: found) { [] } == [])
+    }
+    /// What a look comes to, one after the other, and what was known before each.
+    private actor Looks {
+        private var results: [[OtherTool]?]
+        private(set) var before: [[OtherTool]?] = []
+
+        init(_ results: [[OtherTool]?]) { self.results = results }
+
+        func next(_ last: [OtherTool]?) -> [OtherTool]? {
+            before.append(last)
+            return results.removeFirst()
+        }
+    }
+
+    @Test("2.1: as long as nobody can tell, a Codex that works is not ready yet")
+    func unchecked() async throws {
+        let (sessions, fake) = (try FakeSessions(), try FakeCodex(answers: Usual.answers()))
+        let tool = OtherTool(name: "unsnooze", exit: .menuBar)
+        let looks = Looks([nil, [tool], []])
+        let finder = CodexFinder(clientVersion: "1", home: sessions.home, apps: { [folder = fake.folder] in [folder] }) { await looks.next($0) }
+        #expect(await finder.health() == AgentHealth(.unchecked))
+        #expect(await finder.health() == AgentHealth(.ready(version: "0.180.0"), otherTools: [tool]))
+        #expect(await finder.health() == AgentHealth(.ready(version: "0.180.0")))
+        #expect(await looks.before == [nil, nil, [tool]])
+
+        // Without a Codex that is what has to be said.
+        let nothing = CodexFinder(clientVersion: "1", home: sessions.home, apps: { [] }, lookForOthers: { _ in nil })
+        #expect(await nothing.health() == AgentHealth(.missing))
     }
 }

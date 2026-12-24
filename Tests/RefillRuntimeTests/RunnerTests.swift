@@ -93,11 +93,13 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         try store.save(settings)
     }
 
-    private func runner() throws -> Runner {
+    private func runner(now: @escaping @Sendable () -> Date = { Date() }) throws -> Runner {
         let (notices, surroundings) = (notices, surroundings)
         return Runner(
             contents: try store.load(now: Date()), store: store, connectors: [agent],
-            hooks: .init(surroundings: { surroundings.value }, message: { _ in "go on" }, notify: { notices.value.append($0.kind) })
+            hooks: .init(
+                now: now, surroundings: { surroundings.value }, message: { _ in "go on" }, notify: { notices.value.append($0.kind) }
+            )
         )
     }
 
@@ -418,6 +420,32 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(try store.load(now: Date()).state.tests.isEmpty == (trouble == .notSent))
     }
 
+    @Test("9.1: no second test while the message of the first one can still turn up, also after quitting")
+    func testAgain() async throws {
+        let first = try runner()
+        await first.start()
+        await agent.answer(sendWith: .unclear("cut short"))
+        await agent.answer(withdrawWith: .gone)
+        let unclear = ConnectionTest.Progress.stuck(at: .send, .notStarted(isTakenBack: false))
+        #expect(await Self.test(first).last == unclear)
+        let note = try #require(try store.load(now: Date()).state.tests["c1"])
+        #expect(await Self.test(first).last == .stuck(at: .send, .unsettled))
+        #expect(await first.prepareToQuit(within: .seconds(5)) == .message)
+        await first.stop()
+
+        let clock = Box(note.sentAt + 179)
+        let second = try runner { clock.value }
+        await second.start()
+        #expect(await Self.test(second).last == .stuck(at: .send, .unsettled))
+        #expect(await second.snapshot.state.tests == ["c1": note])
+        #expect(await agent.calls.count { $0.hasPrefix("send") } == 1)
+
+        clock.value += 1
+        #expect(await Self.test(second).last == unclear)
+        #expect(await agent.calls.count { $0.hasPrefix("send") } == 2)
+        #expect(await second.snapshot.state.tests["c1"]?.sentAt == clock.value)
+    }
+
     @Test("9.1: nothing is sent when Codex takes the message of the test at the last moment")
     func testRunsAfterAll() async throws {
         var state = State()
@@ -436,18 +464,24 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(await agent.calls == ["quota", "withdraw c1 ?", "quota", "movedOn c1 t1"])
     }
 
-    @Test("7.5: what a test has left is taken back before quitting, also after a restart")
-    func quitsAfterTest() async throws {
+    @Test("7.5: what a test has left is taken back before quitting, also after a restart", arguments: [
+        // When it is not in the queue, it may not be there yet.
+        (.withdrawn, 0), (.gone, 180),
+    ] as [(WithdrawResult, TimeInterval)])
+    func quitsAfterTest(result: WithdrawResult, seconds: TimeInterval) async throws {
         let first = try runner()
         await first.start()
         await leaveMessageOfTest(in: first)
         #expect(await first.prepareToQuit(within: .seconds(5)) == .message)
         await first.stop()
 
-        let second = try runner()
+        let clock = Box(Date())
+        let second = try runner { clock.value }
         await second.start()
         #expect(await second.prepareToQuit(within: .seconds(5)) == .message)
-        await agent.answer(withdrawWith: .gone)
+        await agent.answer(withdrawWith: result)
+        #expect(await second.prepareToQuit(within: .seconds(5)) == (seconds == 0 ? nil : .message))
+        clock.value += seconds
         #expect(await second.prepareToQuit(within: .seconds(5)) == nil)
         #expect(try store.load(now: Date()).state.tests.isEmpty)
     }

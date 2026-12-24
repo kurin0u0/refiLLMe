@@ -4,7 +4,7 @@ import RefillCore
 import Testing
 
 /// What a Codex answers that works the way we know. The refusals are those of a real 0.180.
-private enum Usual {
+enum Usual {
     static let answers = [
         ("account/rateLimits/read", #""result":{"ordinaryUsageAllowed":true}"#),
         ("thread/turns/list", #""result":{"data":[{"id":"t1","status":"completed"}]}"#),

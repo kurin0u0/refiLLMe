@@ -127,7 +127,6 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// Everything that has to survive a restart. Saved in `state.json`.
 /// A message of the connection test.
 public struct TestMessage: Codable, Equatable, Sendable {
     public var agent: Agent
@@ -139,6 +138,7 @@ public struct TestMessage: Codable, Equatable, Sendable {
     }
 }
 
+/// Everything that has to survive a restart. Saved in `state.json`.
 public struct State: Codable, Equatable, Sendable {
     public var version = 1
     public var isPaused = false

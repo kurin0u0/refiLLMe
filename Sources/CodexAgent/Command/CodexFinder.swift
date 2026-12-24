@@ -19,6 +19,7 @@ public actor CodexFinder {
     private var known: [String: (stamp: FileStamp, version: CodexVersion)] = [:]
     /// Nil until it is known.
     private var otherTools: [OtherTool]?
+    private let lookForOthers: @Sendable (_ last: [OtherTool]?) async -> [OtherTool]?
 
     /// What the self-check has found out about a command.
     private struct Trial {
@@ -37,10 +38,19 @@ public actor CodexFinder {
         clientVersion: String, home: CodexHome, apps: @escaping @Sendable () async -> [String],
         report: @escaping @Sendable (String) -> Void = { _ in }
     ) {
+        self.init(clientVersion: clientVersion, home: home, apps: apps, report: report) { await OtherTools.look(last: $0) }
+    }
+
+    init(
+        clientVersion: String, home: CodexHome, apps: @escaping @Sendable () async -> [String],
+        report: @escaping @Sendable (String) -> Void = { _ in },
+        lookForOthers: @escaping @Sendable (_ last: [OtherTool]?) async -> [OtherTool]?
+    ) {
         self.clientVersion = clientVersion
         self.home = home
         self.apps = apps
         self.report = report
+        self.lookForOthers = lookForOthers
     }
 
     public func find() async -> Finding {
@@ -63,7 +73,7 @@ public actor CodexFinder {
         case .unusable: .incompatible
         case .missing: .missing
         }
-        otherTools = await OtherTools.look(last: otherTools)
+        otherTools = await lookForOthers(otherTools)
         if otherTools == nil, case .ready = status { return AgentHealth(.unchecked) }
         return AgentHealth(status, otherTools: otherTools ?? [])
     }

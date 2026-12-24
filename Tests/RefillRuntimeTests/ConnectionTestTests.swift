@@ -78,11 +78,13 @@ struct ConnectionTestTests {
 
     init() async { agent = await PlayedAgent() }
 
-    private func run(isWanted: @escaping @Sendable () async -> Bool = { true }) async -> [ConnectionTest.Progress] {
+    private func run(
+        isWanted: @escaping @Sendable () async -> Bool = { true }, isSettled: @escaping @Sendable () async -> Bool = { true }
+    ) async -> [ConnectionTest.Progress] {
         var test = ConnectionTest()
         test.interval = .milliseconds(1)
         test.now = { [notes] in notes.now() }
-        await test.run("hello", in: "c1", through: agent, isWanted: isWanted) { [notes] in notes.add($0) }
+        await test.run("hello", in: "c1", through: agent, isWanted: isWanted, isSettled: isSettled) { [notes] in notes.add($0) }
         return notes.all
     }
 
@@ -100,7 +102,7 @@ struct ConnectionTestTests {
     func alreadyWaiting() async {
         await agent.set(waiting: .found(item: "q0"))
         await agent.set(turns: [.turn(id: "old", .completed), .turn(id: "new", .completed)])
-        guard case .passed = await run().last else { Issue.record("did not pass"); return }
+        guard case .passed = await run(isSettled: { false }).last else { Issue.record("did not pass"); return }
         #expect(await agent.calls.isEmpty)
 
         await agent.set(waiting: .found(item: "q0"))
@@ -127,6 +129,17 @@ struct ConnectionTestTests {
         #expect(await agent.calls.isEmpty)
     }
 
+    @Test("What an earlier test has sent can still turn up: nothing is sent, and no note is made")
+    func unsettled() async {
+        var test = ConnectionTest()
+        test.now = { [notes] in notes.now() }
+        let end = await test.run(
+            "hello", in: "c1", through: agent, isSettled: { false }, writeDown: { Issue.record("wrote a note"); return true }
+        ) { _ in }
+        #expect(end == .stuck(at: .send, .unsettled))
+        #expect(await agent.calls.isEmpty)
+    }
+
     @Test("Without a look into the queue nothing is sent, and no note is made")
     func queueUnreadable() async {
         await agent.set(waiting: .unreadable("x"))
@@ -146,8 +159,8 @@ struct ConnectionTestTests {
         #expect(clean.filter { !$0.leavesNothing } == [])
         let unclear: [ConnectionTest.Progress] = [
             .at(.start), .stuck(at: .quota, .quotaUnreadable), .stuck(at: .quota, .inList), .stuck(at: .send, .busy), .stuck(at: .send, .notSaved),
-            .stuck(at: .send, .interrupted), .stuck(at: .send, .conversationUnreadable), .stuck(at: .send, .notStarted(isTakenBack: false)),
-            .stuck(at: .start, .notStarted(isTakenBack: false)),
+            .stuck(at: .send, .interrupted), .stuck(at: .send, .conversationUnreadable), .stuck(at: .send, .unsettled),
+            .stuck(at: .send, .notStarted(isTakenBack: false)), .stuck(at: .start, .notStarted(isTakenBack: false)),
         ]
         #expect(unclear.filter(\.leavesNothing) == [])
     }
