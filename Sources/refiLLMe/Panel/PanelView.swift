@@ -10,7 +10,8 @@ struct PanelView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 10)) { context in
-            PanelBody(content: PanelContent(model.snapshot, health: model.health, now: context.date, texts: model.texts), texts: model.texts) { act($0) }
+            let content = PanelContent(model.snapshot, health: model.health, now: context.date, texts: model.texts)
+            PanelBody(content: content, texts: model.texts, highest: AppWindow.highestContent) { act($0) }
         }
     }
 
@@ -45,82 +46,58 @@ struct PanelBody: View {
 
     let content: PanelContent
     let texts: Texts
+    /// What fits on the screen. The list scrolls when it would get higher than that.
+    var highest = CGFloat.infinity
     let act: (Action) -> Void
 
+    @SwiftUI.State private var headHeight: CGFloat = 0
     @SwiftUI.State private var listHeight: CGFloat = 0
-    private let highestList: CGFloat = 460
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            if let banner = content.banner { BannerView(banner: banner, act: act) }
-            Divider()
-            if content.isEmpty { empty } else { list }
-            Divider()
-            footer
+            VStack(spacing: 0) {
+                if let house = content.teaHouse { TeaHouseView(house: house) }
+                SignView(content: content, texts: texts, act: act)
+                if let banner = content.banner { BannerView(banner: banner, act: act) }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+            list
+            FootView(agents: content.agents, texts: texts, act: act)
         }
         .frame(width: 340)
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            CupLogo()
-            Text(verbatim: AppInfo.name).font(.system(size: 14, weight: .semibold))
-            Spacer()
-            Button(texts(content.isPaused ? .resume : .pauseAll)) { act(.setPaused(!content.isPaused)) }
-                .controlSize(.small)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-    }
-
-    private var empty: some View {
-        VStack(spacing: 4) {
-            Text(texts(.emptyTitle)).font(.system(size: 13, weight: .medium))
-            Text(texts(.emptyText))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 32)
-        .padding(.vertical, 28)
-        .frame(maxWidth: .infinity)
+        .foregroundStyle(Palette.ink)
+        .background(Palette.panel)
     }
 
     private var list: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(sections) { section in
-                    if section.id != sections.first?.id { Divider() }
-                    SectionView(section: section, texts: texts, act: act)
-                }
+            VStack(alignment: .leading, spacing: 13) {
+                if content.isEmpty { empty }
+                ForEach(sections) { SectionView(section: $0, texts: texts, act: act) }
             }
+            .padding(EdgeInsets(top: 11, leading: 13, bottom: 12, trailing: 13))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
         }
         .frame(height: min(listHeight, highestList))
         .scrollBounceBehavior(.basedOnSize)
     }
 
-    private var footer: some View {
-        HStack(spacing: 12) {
-            ForEach(content.agents) { agent in
-                HStack(spacing: 5) {
-                    StatusLight(light: agent.light)
-                    Text(verbatim: "\(agent.name) \(agent.status)")
-                }
-                .help(agent.detail ?? "")
-            }
-            Spacer(minLength: 0)
-            Button(texts(.settings)) { act(.settings) }
-            Button(texts(.quit)) { act(.quit) }
-        }
-        .buttonStyle(.plain)
-        .font(.system(size: 12))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+    private var highestList: CGFloat {
+        // The foot and the arrow take 50 of it.
+        highest.isFinite ? min(460, max(120, highest - headHeight - 50)) : .infinity
+    }
+
+    private var empty: some View {
+        Text(texts(.emptyText))
+            .font(.system(size: 12))
+            .foregroundStyle(Palette.faint)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
+            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.buttonEdge, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])) }
     }
 
     private var sections: [ListSection] {
@@ -131,7 +108,7 @@ struct PanelBody: View {
     }
 }
 
-struct ListSection: Identifiable {
+private struct ListSection: Identifiable {
     var id: Texts.Key
     var rows: [PanelContent.Row]
 }
@@ -142,126 +119,69 @@ private struct SectionView: View {
     let act: (PanelBody.Action) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: section.id == .sectionRecent ? 6 : 12) {
+        VStack(alignment: .leading, spacing: section.id == .sectionRecent ? 5 : 8) {
             Text(texts(section.id))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Palette.faint)
                 .accessibilityAddTraits(.isHeader)
             ForEach(section.rows) { row in
                 if section.id == .sectionRecent {
                     RecentRow(row: row, texts: texts, act: act)
                 } else {
-                    ConversationRow(row: row, texts: texts, act: act)
+                    SlipView(row: row, texts: texts, act: act)
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-private struct ConversationRow: View {
-    let row: PanelContent.Row
+/// The wooden sign over the list. Says how things are, and what the hostess thinks of that.
+private struct SignView: View {
+    let content: PanelContent
     let texts: Texts
     let act: (PanelBody.Action) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                TitleButton(row: row, texts: texts, act: act).font(.system(size: 13, weight: .semibold))
-                Spacer(minLength: 4)
-                Text(row.status)
-                    .font(.system(size: 12, weight: row.isStatusProminent ? .semibold : .regular))
-                    .foregroundStyle(row.isStatusProminent ? AnyShapeStyle(Color.refillText) : AnyShapeStyle(.primary))
-                    .monospacedDigit()
-                    .fixedSize()
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(row.detail).foregroundStyle(.secondary)
-                if row.isFullAccess {
-                    Text(texts(.fullAccessTag))
-                        .font(.system(size: 10))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.refill, lineWidth: 1))
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(content.headline).font(.system(size: 14, weight: .bold)).accessibilityAddTraits(.isHeader)
+                if let line = content.teaHouse?.line {
+                    Text(line)
+                        .font(.system(size: 11.5))
+                        // The left half of this one is empty.
+                        .padding(.leading, line.hasPrefix("「") ? -5.5 : 0)
+                        .accessibilityHidden(true)
                 }
-                Spacer(minLength: 4)
-                if let note = row.note { Text(note).foregroundStyle(.secondary).monospacedDigit() }
             }
-            .font(.system(size: 12))
-            if let explanation = row.explanation {
-                Text(explanation).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
-            }
-            if !row.buttons.isEmpty || row.canDismiss {
-                HStack(spacing: 6) {
-                    ForEach(row.buttons, id: \.self) { button in
-                        Button(button.title(texts)) { act(.press(button, row)) }
-                            .help(button.hint(texts) ?? "")
-                    }
-                    if row.canDismiss {
-                        Button(texts(.dismiss)) { act(.dismiss(row)) }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, 4)
-                    }
-                }
-                .controlSize(.small)
-                .font(.system(size: 11))
-                .padding(.top, 3)
-            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(texts(content.isPaused ? .resume : .pauseAll)) { act(.setPaused(!content.isPaused)) }
+                .buttonStyle(PanelButton(.onWood))
+                .fixedSize()
         }
-        .accessibilityElement(children: .contain)
+        .foregroundStyle(Palette.cream)
+        .padding(EdgeInsets(top: 8, leading: 13, bottom: 11, trailing: 13))
+        .background(alignment: .bottom) { Palette.plankEdge.frame(height: 3) }
+        .background(Palette.plank)
     }
 }
 
-private struct RecentRow: View {
-    let row: PanelContent.Row
-    let texts: Texts
-    let act: (PanelBody.Action) -> Void
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            TitleButton(row: row, texts: texts, act: act)
-            Spacer(minLength: 4)
-            Text(row.status).foregroundStyle(.secondary).monospacedDigit().fixedSize()
-        }
-        .font(.system(size: 12))
-    }
-}
-
-/// The name of a conversation. Opens it.
-private struct TitleButton: View {
-    let row: PanelContent.Row
-    let texts: Texts
-    let act: (PanelBody.Action) -> Void
-    @SwiftUI.State private var isUnderPointer = false
-
-    var body: some View {
-        Button { act(.press(.open, row)) } label: {
-            Text(row.title).lineLimit(1).truncationMode(.tail).underline(isUnderPointer)
-        }
-        .buttonStyle(.plain)
-        .onHover { isUnderPointer = $0 }
-        .help("\(row.title)\n\(texts(.openHint))")
-    }
-}
-
+/// Why nothing is sent.
 private struct BannerView: View {
     let banner: PanelContent.Banner
     let act: (PanelBody.Action) -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: symbol)
+            Image(systemName: symbol).foregroundStyle(Palette.time)
             Text(banner.text).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let button = banner.button { Button(button) { act(.settings) }.controlSize(.small) }
+            if let button = banner.button { Button(button) { act(.settings) }.buttonStyle(PanelButton(.main)).fixedSize() }
         }
         .font(.system(size: 12))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 13)
         .padding(.vertical, 8)
-        .background(Color.refill.opacity(0.18))
+        .background(Palette.notice)
     }
 
     private var symbol: String {
@@ -272,6 +192,42 @@ private struct BannerView: View {
         case .blocked: "exclamationmark.triangle"
         case .offline: "wifi.slash"
         case .lid: "laptopcomputer.slash"
+        }
+    }
+}
+
+private struct FootView: View {
+    let agents: [AgentContent]
+    let texts: Texts
+    let act: (PanelBody.Action) -> Void
+
+    var body: some View {
+        HStack(spacing: 11) {
+            ViewThatFits(in: .horizontal) {
+                lights { "\($0.name) \($0.status)" }
+                lights(\.name)
+            }
+            Spacer(minLength: 0)
+            Button(texts(.settings)) { act(.settings) }
+            Button(texts(.quit)) { act(.quit) }
+        }
+        .buttonStyle(PanelButton(.onPanel))
+        .font(.system(size: 11.5))
+        .foregroundStyle(Palette.faint)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 8)
+        .overlay(alignment: .top) { Palette.line.frame(height: 1) }
+    }
+
+    private func lights(_ label: @escaping (AgentContent) -> String) -> some View {
+        HStack(spacing: 11) {
+            ForEach(agents) { agent in
+                HStack(spacing: 5) {
+                    StatusLight(light: agent.light)
+                    Text(verbatim: label(agent)).lineLimit(1)
+                }
+                .help(agent.detail ?? agent.status)
+            }
         }
     }
 }

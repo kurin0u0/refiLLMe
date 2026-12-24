@@ -149,7 +149,7 @@ jobs:
       - name: Print the pictures as base64
         if: ${{ !cancelled() }}
         run: |
-          for name in panels windows tests panel first quit failure; do
+          for name in panels-en panels-zh-Hans quiet windows tests panel first quit failure; do
             [ -f "build/$name.png" ] || continue
             sips -Z 2400 -s format jpeg -s formatOptions 70 "build/$name.png" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
             echo "picture $name"
