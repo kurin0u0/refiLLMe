@@ -158,6 +158,7 @@ public struct Texts: Sendable {
         case testStepStart = "test.stepStart"
         case testStepAnswer = "test.stepAnswer"
         case testPassed = "test.passed"
+        case testInList = "test.inList"
         case testExhausted = "test.exhausted"
         case testQuotaUnreadable = "test.quotaUnreadable"
         case testConversationUnreadable = "test.conversationUnreadable"

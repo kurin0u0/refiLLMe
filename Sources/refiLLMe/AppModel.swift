@@ -153,10 +153,11 @@ final class AppModel {
 
     /// Gets the sheet of the test button ready. Nothing is sent before the user has chosen a conversation.
     func prepareTest(of agent: Agent) async {
-        guard let codex, let log, test?.isRunning != true else { return }
+        guard let codex, let runner, let log, test?.isRunning != true else { return }
         let message = Texts.isChinese ? ContinueMessage.chineseTest : ContinueMessage.englishTest
-        test = TestRun(agent, conversations: Array(await codex.idleConversations().prefix(20))) { conversation, isWanted, report in
-            await ConnectionTest().run(message, in: conversation.id, through: codex, isWanted: isWanted) {
+        let idle = await codex.idleConversations().filter { snapshot.state.isFree($0.id, of: agent) }
+        test = TestRun(agent, conversations: Array(idle.prefix(20))) { conversation, isWanted, report in
+            await runner.test(message, in: conversation.id, of: agent, isWanted: isWanted) {
                 log.add($0, conversation: conversation.id)
                 report($0)
             }

@@ -154,6 +154,7 @@
 "test.stepStart" = "等 Codex 开工";
 "test.stepAnswer" = "等它回复";
 "test.passed" = "一切正常，用了 {seconds} 秒。";
+"test.inList" = "这个对话在等待列表里，换一个别的。";
 "test.exhausted" = "额度用完了，{time} 重置。到时候再测。";
 "test.quotaUnreadable" = "问不到额度。看看这台 Mac 有没有联网，ChatGPT 有没有登录。";
 "test.conversationUnreadable" = "Codex 读不了这个对话，换一个试试。";

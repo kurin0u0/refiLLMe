@@ -25,7 +25,7 @@ struct TestContentTests {
         #expect(content(.passed(after: 8)).hasPassed && !content(.at(.answer)).hasPassed)
         #expect(content(.stuck(at: .quota, .exhausted(until: noon + 4 * 3600 + 40 * 60)), in: .chinese).result == "额度用完了，16:40 重置。到时候再测。")
         let others: [ConnectionTest.Trouble] = [
-            .quotaUnreadable, .conversationUnreadable, .busy, .notSent, .notStarted(isTakenBack: true), .notStarted(isTakenBack: false),
+            .inList, .quotaUnreadable, .conversationUnreadable, .busy, .notSent, .notStarted(isTakenBack: true), .notStarted(isTakenBack: false),
             .failed, .stoppedByUser, .tooSlow, .cancelled,
         ]
         #expect(Set(others.compactMap { content(.stuck(at: .start, $0)).result }).count == others.count)

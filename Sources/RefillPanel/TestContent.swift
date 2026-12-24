@@ -56,6 +56,7 @@ private extension ConnectionTest.Step {
 private extension ConnectionTest.Trouble {
     var text: Texts.Key {
         switch self {
+        case .inList: .testInList
         case .exhausted: .testExhausted
         case .quotaUnreadable: .testQuotaUnreadable
         case .conversationUnreadable: .testConversationUnreadable

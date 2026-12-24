@@ -146,6 +146,11 @@ public struct State: Codable, Equatable, Sendable {
         try values.read(&chains, .chains)
     }
 
+    /// Nothing is waiting or on its way in this conversation, so the connection test may use it.
+    public func isFree(_ conversation: String, of agent: Agent) -> Bool {
+        !records.contains { $0.isActive && $0.id.agent == agent && $0.stop.conversation == conversation }
+    }
+
     /// The last finished ones for the list, newest first.
     public func recent(_ count: Int = 20) -> [Record] {
         Array(records.filter { !$0.isPending }.sorted { $0.since > $1.since }.prefix(count))

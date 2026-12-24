@@ -18,6 +18,9 @@ public enum Event: Equatable, Sendable {
     case changeSettings(Settings)
     /// True takes back what is still queued: quit once `Engine.isSettled`. False when the user stays after all.
     case setQuitting(Bool)
+    /// The connection test uses this conversation from now on. Only where `State.isFree`.
+    case testBegan(Agent, conversation: String)
+    case testEnded(Agent, conversation: String)
 
     // From the Mac.
     case launched
@@ -139,6 +142,8 @@ public struct Engine: Sendable {
     private var catchingUp: Set<Agent> = []
     /// The last turn that ended, by conversation. We may only learn later that it was ours.
     private var endedTurns: [String: String] = [:]
+    /// Conversations the connection test is sending a message to. Nothing else goes there meanwhile.
+    private var underTest: Set<String> = []
     private var isQuitting = false
     private let timing: Timing
 
@@ -177,6 +182,10 @@ public struct Engine: Sendable {
         case .setQuitting(let isQuitting):
             self.isQuitting = isQuitting
             if isQuitting { holdEverything(now, &effects) }
+        case .testBegan(_, let conversation):
+            underTest.insert(conversation)
+        case .testEnded(_, let conversation):
+            underTest.remove(conversation)
         case .changeSettings(let new):
             settings = new
             applyRulesAgain(now, &effects)
@@ -832,9 +841,9 @@ public struct Engine: Sendable {
         }
     }
 
-    /// A message for another stop of the same conversation may still be out.
+    /// Another message may still be out in the same conversation: for another stop, or from the connection test.
     private func isBehindAnother(_ record: Record) -> Bool {
-        state.records.contains {
+        underTest.contains(record.stop.conversation) || state.records.contains {
             $0.mayHaveMessageOut && $0.id != record.id && $0.id.agent == record.id.agent
                 && $0.stop.conversation == record.stop.conversation
         }

@@ -62,6 +62,8 @@ public actor Runner {
     private var timer: Task<Void, Never>?
     private var listeners: [Task<Void, Never>] = []
     private var lastSnapshot: Snapshot?
+    /// Conversations that have had a connection test. Its message may still be in the queue if it could not be taken back.
+    private var tested: Set<String> = []
     /// What is on disk.
     private var savedState: State
     private var savedSettings: Settings
@@ -164,6 +166,19 @@ public actor Runner {
         return isMessageLeft ? .message : isSaved ? nil : .unsavedList
     }
 
+    /// The connection test. While it has a conversation, nothing is continued there, so that no second message can go out.
+    public func test(
+        _ message: String, in conversation: String, of agent: Agent, with test: ConnectionTest = ConnectionTest(),
+        isWanted: @escaping @Sendable () async -> Bool = { true }, report: @escaping @Sendable (ConnectionTest.Progress) -> Void
+    ) async {
+        guard let connector = connectors[agent] else { return }
+        guard engine.state.isFree(conversation, of: agent) else { return report(.stuck(at: .quota, .inList)) }
+        tested.insert(conversation)
+        handle(.testBegan(agent, conversation: conversation))
+        await test.run(message, in: conversation, through: connector, isWanted: isWanted, report: report)
+        handle(.testEnded(agent, conversation: conversation))
+    }
+
     public func stop() {
         timer?.cancel()
         listeners.forEach { $0.cancel() }
@@ -184,7 +199,7 @@ public actor Runner {
 
     private func ask(_ question: Question) {
         guard let connector = connectors[question.stop.agent] else { return }
-        let isSaved = isSaved
+        let (isSaved, isTested) = (isSaved, tested.contains(question.conversation))
         Task {
             let answer: Answer = switch question.kind {
             case .quota:
@@ -195,9 +210,13 @@ public actor Runner {
                 // Without a record on disk a crash could lead to a second message, so do not send at all.
                 .sent(.notStarted("the list could not be saved"))
             case .send:
-                .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation) {
-                    await self.engine.isWanted(question.number)
-                })
+                if isTested, case .failed(let reason) = await connector.withdraw(nil, from: question.conversation) {
+                    .sent(.notStarted(reason))
+                } else {
+                    .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation) {
+                        await self.engine.isWanted(question.number)
+                    })
+                }
             case .look:
                 .looked(await connector.findQueued(in: question.conversation))
             case .withdraw(let item):

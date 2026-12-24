@@ -33,7 +33,7 @@
 | E15 | 超过 24 小时 |
 | E16 | 暂停、撞车、合盖没插电、断网：都不发，解除后先确认额度 |
 | E17 | 列表只显示最近 20 条；同一个编号再出现，不会重新开始，不在这 20 条里也一样 |
-| E18 | 随机事件几千遍，命令会晚启动、消息会晚进队列、用户自己也会排队，App 会突然退出：每次中断最多一次发送，除非确定上一次没发出去，或者用户自己点了；不要了的消息不会忘在队列里 |
+| E18 | 随机事件几千遍，命令会晚启动、消息会晚进队列、用户自己也会排队、会点测试，App 会突然退出：每次中断最多一次发送，除非确定上一次没发出去，或者用户自己点了；不要了的消息不会忘在队列里 |
 | E19 | 有别的工具还没选，不发；说已经关掉、交给它、它不在了，各怎么走；三种通知各能单独关 |
 | E20 | 什么时候不让 Mac 睡：有对话在等、续上的回合还在跑；暂停、撞车、回合结束、过了 6 小时就放手 |
 
@@ -96,6 +96,7 @@
 | T2 | 命令报错但是已经发出去，照样往下等；没发出去，说清楚；看不清有没有发出去，就说可能还会执行 |
 | T3 | 没人接手：先后用两种链接打开，3 分钟以内撤回来；撤不回来说明白；最后一刻被接走也算 |
 | T4 | 中途取消就撤回 |
+| T5 | 对话在等待列表里就不测；测试占着的对话停下了，测完才续；测试撤不回来的消息，真的续之前先撤掉，撤不掉就不发 |
 | G1 | 日志满了换一份；写不了也不影响别的 |
 | G2 | 一次完整的经过都在日志里；对话名、消息、用户的文件夹、邮箱、像密钥的长串都不在 |
 
@@ -131,4 +132,4 @@
 | 6 | `Tests/RefillPanelTests/`（P1 到 P5）、`Tests/CodexAgentTests/CodexFinderTests.swift`（F1）；GitHub 的 Mac 打开 App 截图 | 全部 178 个测试通过。菜单栏图标、浅色和深色的面板、中英文、暂停和空列表都看过图。点对话名打开 Codex、系统通知要在 Owner 的 Mac 上确认 |
 | 7 | `AgentHealthTests`、`OtherToolsTests`、`AgentContentTests`、`PanelContentTests`；GitHub 的 Mac 上放一个旧脚本的登录启动文件，再真的打开 App | 全部 195 个测试通过。首次设置和设置页的中英文、深浅色都看过图。在 Owner 的 Mac 上认出旧脚本，要最后确认 |
 | 8 | `EngineTests`（E16、E20）、`RunnerTests`、`QuitQuestionTests`；`tools/codex-lab/on_mac.py` 在 GitHub 的 Mac 上跑 | 全部 205 个测试通过，随机测试跑过 4000 个世界。`on_mac.py` 查出 Mac 上启动命令时环境变量一个也没带过去，Codex 找不到登录信息，已改 |
-| 9 | `SelfCheckTests`（F2、F3）、`LogReaderTests`（L12）、`ConnectionTestTests`（T1 到 T4）、`EventLogTests`（G1、G2）、`TestContentTests`（P9）；端到端 `check` 和 `test` | 全部 233 个测试通过。真的 Codex 0.180.0 通过自检，测试按钮的消息 11 秒收到回复，Codex 没开着时撤了回来 |
+| 9 | `SelfCheckTests`（F2、F3）、`LogReaderTests`（L12）、`ConnectionTestTests`（T1 到 T4）、`RunnerTests` 和 `EngineTests`（T5）、`EventLogTests`（G1、G2）、`TestContentTests`（P9）；端到端 `check` 和 `test` | 全部 239 个测试通过。真的 Codex 0.180.0 通过自检，测试按钮的消息 11 秒收到回复，Codex 没开着时撤了回来 |

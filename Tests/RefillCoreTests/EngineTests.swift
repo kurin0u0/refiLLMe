@@ -1189,6 +1189,56 @@ private let t2 = StopID.turn("t2")
     }
 }
 
+@Suite("10.1: while the connection test has a conversation") struct NextToATest {
+    @Test("A stop there waits until the test is over, others do not")
+    func waits() {
+        var bench = Bench()
+        bench.on(.testBegan(.codex, conversation: "c1"))
+        bench.on(.stopped(.sample()))
+        #expect(bench.phase(t1) == .waiting)
+        // No timer either: there is nothing to do before the test is over.
+        #expect(bench.engine.nextDue() == nil)
+        bench.wait(3 * 3600)
+        #expect(!bench.log.contains(.askQuota(.codex)))
+
+        let t2 = StopID.turn("t2")
+        bench.on(.stopped(.sample("t2", in: "c2", at: bench.now)))
+        bench.reachSending(t2)
+        #expect(bench.sends(t2) == 1)
+        bench.on(.sent(t2, .queued(item: "q2")))
+        #expect(bench.phase(t1) == .waiting)
+
+        #expect(bench.on(.testEnded(.codex, conversation: "c1")) == [.askQuota(.codex)])
+        bench.on(.quota(.codex, .available))
+        bench.on(.movedOn(t1, .no))
+        #expect(bench.sends(t1) == 1)
+    }
+
+    @Test("Its message counts as going on by hand")
+    func movesOn() {
+        var bench = Bench()
+        bench.on(.testBegan(.codex, conversation: "c1"))
+        bench.on(.stopped(.sample()))
+        bench.on(.turn("t2", at: bench.now + 5))
+        #expect(bench.outcome(t1) == .continuedByUser)
+        bench.on(.testEnded(.codex, conversation: "c1"))
+        bench.wait(2 * 3600)
+        #expect(bench.sends(t1) == 0)
+    }
+
+    @Test("Only a conversation that is not in the list is free for it")
+    func isFree() {
+        var bench = Bench()
+        #expect(bench.engine.state.isFree("c1", of: .codex))
+        bench.on(.stopped(.sample()))
+        #expect(!bench.engine.state.isFree("c1", of: .codex))
+        #expect(bench.engine.state.isFree("c1", of: .antigravity))
+        #expect(bench.engine.state.isFree("c2", of: .codex))
+        bench.on(.skip(t1))
+        #expect(bench.engine.state.isFree("c1", of: .codex))
+    }
+}
+
 @Suite struct RuleTable {
     private func verdict(
         _ stop: QuotaStop = .sample(), chain: Chain? = nil, _ change: (inout Settings) -> Void = { _ in }

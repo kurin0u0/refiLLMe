@@ -2,7 +2,7 @@ import Foundation
 import RefillCore
 
 /// Sends one harmless message to a conversation the user has picked, and follows it until the answer is there.
-/// Goes the same way as a real one, only without the list.
+/// Goes the same way as a real one, only without the list. Next to a list it has to go through `Runner.test`.
 public struct ConnectionTest: Sendable {
     public enum Step: Int, CaseIterable, Comparable, Sendable {
         case quota
@@ -14,6 +14,8 @@ public struct ConnectionTest: Sendable {
     }
 
     public enum Trouble: Equatable, Sendable {
+        /// The conversation waits to be continued, or a message is on its way there.
+        case inList
         case exhausted(until: Date)
         case quotaUnreadable
         case conversationUnreadable

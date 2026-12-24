@@ -12,6 +12,7 @@ private actor FakeAgent: AgentConnector {
     private(set) var calls: [String] = []
     private var sendResult = SendResult.queued(item: "q1")
     private var withdrawResult = WithdrawResult.withdrawn
+    private var newest = LastTurn.none
     private var onSend: @Sendable () -> Void = {}
     private var beforeSending: @Sendable () async -> Void = {}
 
@@ -22,6 +23,7 @@ private actor FakeAgent: AgentConnector {
 
     func answer(sendWith result: SendResult) { sendResult = result }
     func answer(withdrawWith result: WithdrawResult) { withdrawResult = result }
+    func answer(lastTurnWith turn: LastTurn) { newest = turn }
     func whenSending(_ action: @escaping @Sendable () -> Void) { onSend = action }
     /// While looking for the command, for example.
     func whenPreparing(_ action: @escaping @Sendable () async -> Void) { beforeSending = action }
@@ -61,7 +63,7 @@ private actor FakeAgent: AgentConnector {
     }
 
     func idleConversations() async -> [Conversation] { [] }
-    func lastTurn(of conversation: String) async -> LastTurn { .none }
+    func lastTurn(of conversation: String) async -> LastTurn { newest }
 }
 
 private final class Box<Value: Sendable>: @unchecked Sendable {
@@ -280,6 +282,63 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         await runner.start(with: [.codex: .otherTool("Other")])
         #expect(await wait { await runner.snapshot.state.records.first?.outcome == .skipped })
         #expect(await agent.calls == ["withdraw c1 q1"])
+    }
+
+    // MARK: - Next to the connection test
+
+    /// With a step every few milliseconds.
+    private static func test(_ runner: Runner, isWanted: Box<Bool> = Box(true)) async -> [ConnectionTest.Progress] {
+        let progress = Box<[ConnectionTest.Progress]>([])
+        var test = ConnectionTest()
+        test.interval = .milliseconds(5)
+        await runner.test("hello", in: "c1", of: .codex, with: test, isWanted: { isWanted.value }) { progress.value.append($0) }
+        return progress.value
+    }
+
+    @Test("10.1: the test leaves a conversation alone that is in the list")
+    func testInList() async throws {
+        let runner = try runner()
+        await runner.start()
+        await runner.handle(.stopped(stop(resetsIn: 3600)))
+        #expect(await Self.test(runner) == [.stuck(at: .quota, .inList)])
+        #expect(await agent.calls.isEmpty)
+    }
+
+    @Test("10.1: what stops during a test is not continued before the test is over")
+    func stopsDuringTest() async throws {
+        let runner = try runner()
+        await runner.start()
+        #expect(await wait { await agent.calls.isEmpty })
+        async let progress = Self.test(runner)
+        #expect(await wait { await agent.calls.contains("send c1 hello") })
+        await runner.handle(.stopped(stop()))
+        await runner.handle(.tick)
+        #expect(await Self.test(runner) == [.stuck(at: .quota, .inList)])
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await agent.calls == ["quota", "find c1", "send c1 hello"])
+        // Read from the log a little later, so that the record is still there when the test ends.
+        await agent.answer(lastTurnWith: .turn(id: "test", .completed))
+        guard case .passed = await progress.last else { Issue.record("did not pass"); return }
+        #expect(await wait { await agent.calls.contains("movedOn c1 t1") })
+    }
+
+    @Test("10.1: a test message that could not be taken back goes before the real one is sent")
+    func leftFromTest() async throws {
+        let runner = try runner()
+        await runner.start()
+        await agent.answer(withdrawWith: .failed("no answer"))
+        let isWanted = Box(true)
+        await agent.whenSending { isWanted.value = false }
+        #expect(await Self.test(runner, isWanted: isWanted).last == .stuck(at: .start, .notStarted(isTakenBack: false)))
+
+        await runner.handle(.stopped(stop()))
+        #expect(await wait { await runner.snapshot.state.records.first?.attempts == 1 })
+        #expect(await agent.calls.last == "withdraw c1 ?")
+        #expect(await agent.calls.count { $0.hasPrefix("send") } == 1)
+
+        await agent.answer(withdrawWith: .gone)
+        await runner.handle(.continueNow(StopID(agent: .codex, turn: "t1")))
+        #expect(await wait { await agent.calls.suffix(2) == ["withdraw c1 ?", "send c1 go on"] })
     }
 
     @Test("Tells the interface only when something changed")
