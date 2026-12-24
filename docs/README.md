@@ -28,6 +28,7 @@
 ## 02 方案设计
 
 - [Codex 自动继续：技术方案（Opus）](02-design/backend/codex-auto-continue-proposal-opus.md)：结构、一次中断从头到尾、怎么保证不重复发、分几张单
+- [Antigravity 自动继续：独立方案（Neon）](02-design/backend/antigravity-auto-continue-proposal-neon.md)：提案，还没合成
 
 ## Codex 自动继续（节点 `codex-auto-continue`）
 
