@@ -50,6 +50,6 @@ func snapshot(_ records: [Record], hold: Hold? = nil, isSaved: Bool = true, chan
     settings.setUpAt = noon - 86400
     change(&settings)
     return Runner.Snapshot(
-        state: state, settings: settings, holds: hold.map { [.codex: $0] } ?? [:], isWaiting: !records.isEmpty, isSaved: isSaved
+        state: state, settings: settings, holds: hold.map { [.codex: $0] } ?? [:], isSaved: isSaved
     )
 }

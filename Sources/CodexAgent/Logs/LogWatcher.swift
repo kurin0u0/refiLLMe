@@ -10,16 +10,18 @@ actor LogWatcher {
     private let now: @Sendable () -> Date
     private var reader: LogReader
     private var loop: Task<Void, Never>?
-    private var isCaughtUp = false
     #if os(macOS)
     private var watch: FolderWatch?
     #endif
 
-    init(home: CodexHome, interval: Duration = .seconds(30), now: @escaping @Sendable () -> Date = { Date() }) {
+    init(
+        home: CodexHome, interval: Duration = .seconds(30), now: @escaping @Sendable () -> Date = { Date() },
+        open: @escaping @Sendable (String) throws -> ConversationLog = { try ConversationLog(path: $0) }
+    ) {
         self.home = home
         self.interval = interval
         self.now = now
-        reader = LogReader(home: home)
+        reader = LogReader(home: home, open: open)
         (events, report) = AsyncStream.makeStream(of: LogEvent.self)
     }
 
@@ -31,10 +33,8 @@ actor LogWatcher {
         }
         #endif
         loop = Task { [weak self, interval] in
-            while !Task.isCancelled {
-                await self?.scan()
-                try? await Task.sleep(for: interval)
-            }
+            await self?.catchUp()
+            while (try? await Task.sleep(for: interval)) != nil { await self?.scan() }
         }
     }
 
@@ -47,13 +47,18 @@ actor LogWatcher {
         #endif
     }
 
-    private func scan() {
-        reader.scan(now: now()).forEach { report.yield($0) }
-        if !isCaughtUp {
-            isCaughtUp = true
-            report.yield(.caughtUp)
+    /// Nothing is sent before everything has been read, so a log that cannot be read right now gets two more chances.
+    /// One that stays that way must not hold up all the others.
+    private func catchUp() async {
+        for _ in 1...3 {
+            scan()
+            if reader.hasReadEverything { break }
+            try? await Task.sleep(for: min(interval, .seconds(1)))
         }
+        report.yield(.caughtUp)
     }
+
+    private func scan() { reader.scan(now: now()).forEach { report.yield($0) } }
 
     private func check(_ paths: [String]) {
         reader.check(paths).forEach { report.yield($0) }

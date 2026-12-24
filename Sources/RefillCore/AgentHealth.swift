@@ -27,6 +27,8 @@ public struct AgentHealth: Equatable, Sendable {
         case tooOld(version: String, oldest: String)
         /// It is there, but works in a way we do not understand.
         case incompatible
+        /// It works, but nobody can tell whether another tool continues conversations as well.
+        case unchecked
         /// It is there, but refiLLMe has yet to learn how to handle it.
         case notSupportedYet
     }
@@ -45,7 +47,7 @@ public struct AgentHealth: Equatable, Sendable {
     }
 
     /// Why nothing may be sent to this agent now. To one that is left to another tool, nothing is sent anyway.
-    public func block(_ agent: Agent, _ settings: Settings) -> Surroundings.Block? {
+    public func block(_ agent: Agent, _ settings: Settings) -> Block? {
         guard !settings.unmanaged.contains(agent) else { return nil }
         if let tool = undecidedTools(agent, settings).first { return .otherTool(tool.name) }
         return switch status {
@@ -53,6 +55,7 @@ public struct AgentHealth: Equatable, Sendable {
         case .missing, .notSupportedYet: .missing
         case .tooOld: .tooOld
         case .incompatible: .incompatible
+        case .unchecked: .unchecked
         }
     }
 }

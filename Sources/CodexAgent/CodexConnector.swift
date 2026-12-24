@@ -44,14 +44,19 @@ public final class CodexConnector: AgentConnector {
     public func follow() async {
         await watcher.start()
         var turns: [String: String] = [:]
+        var endedTurns: [String: String] = [:]
         var lastAnswer: (answer: QuotaAnswer, at: Date)?
         for await event in watcher.events {
             switch event {
             case .turn(let conversation, let turn):
-                guard turns.updateValue(turn.id, forKey: conversation) != turn.id else { continue }
-                report.yield(.turnStarted(.codex, conversation: conversation, NewTurn(
-                    id: turn.id, startedAt: turn.startedAt, starter: turn.starter
-                )))
+                if turns.updateValue(turn.id, forKey: conversation) != turn.id {
+                    report.yield(.turnStarted(.codex, conversation: conversation, NewTurn(
+                        id: turn.id, startedAt: turn.startedAt, starter: turn.starter
+                    )))
+                }
+                if turn.end != .running, endedTurns.updateValue(turn.id, forKey: conversation) != turn.id {
+                    report.yield(.turnEnded(.codex, conversation: conversation, turn: turn.id))
+                }
             case .stopped(let stop, let title):
                 let now = options.now()
                 // One answer serves all conversations that stopped before it was given.

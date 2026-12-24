@@ -140,24 +140,17 @@ struct ContextPayload: Decodable {
     var permission_profile: Typed?
     var approval_policy: Approval?
 
-    /// Either a word or an object with the details.
-    enum Approval: Decodable, Equatable {
-        case word(String)
-        case detailed
+    /// When Codex asks the user first: a word, or one switch for each kind of question.
+    struct Approval: Decodable, Equatable {
+        /// Something new may let more through than we think.
+        var isKnown: Bool
 
         init(from decoder: any Decoder) throws {
+            struct Detailed: Decodable { var granular: [String: Bool] }
             if let word = try? decoder.singleValueContainer().decode(String.self) {
-                self = .word(word)
+                isKnown = ["untrusted", "on-failure", "on-request", "never"].contains(word)
             } else {
-                struct AnyKey: CodingKey {
-                    var stringValue: String
-                    var intValue: Int? { nil }
-                    init(stringValue: String) { self.stringValue = stringValue }
-                    init?(intValue: Int) { nil }
-                }
-                // Anything but an object is an error, and then the access counts as unreadable.
-                _ = try decoder.container(keyedBy: AnyKey.self)
-                self = .detailed
+                isKnown = (try? Detailed(from: decoder))?.granular.isEmpty == false
             }
         }
     }
@@ -166,7 +159,7 @@ struct ContextPayload: Decodable {
         let sandbox = sandbox_policy?.type
         let profile = permission_profile?.type
         if sandbox == "danger-full-access" || profile == "disabled" { return .full }
-        guard approval_policy != nil else { return .unreadable }
+        guard approval_policy?.isKnown == true else { return .unreadable }
         switch sandbox {
         case "read-only", "workspace-write": return .limited
         default: return .unreadable

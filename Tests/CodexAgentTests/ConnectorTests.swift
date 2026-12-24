@@ -135,6 +135,23 @@ struct SendingTests {
         #expect(await fake.connector().send("x", to: "c-1", ifWanted: { true }) == .queued(item: "last"))
     }
 
+    @Test("Q1: only so much of the output is kept")
+    func cutsOutput() async throws {
+        let result = await Command.run("/bin/sh", ["-c", "yes | head -n 100000"], limit: .seconds(20), most: 1000)
+        guard case .ended(0, let output, _) = result else { Issue.record("\(result)"); return }
+        #expect(output.utf8.count == 1000)
+    }
+
+    @Test("Q1: a command finds the surroundings of this program, unless it is given others")
+    func surroundings() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["PATH"])
+        guard case .ended(0, let ours, _) = await Command.run("/usr/bin/env", [], limit: .seconds(20)),
+              case .ended(0, let given, _) = await Command.run("/usr/bin/env", [], environment: ["A": "b"], limit: .seconds(20))
+        else { return #expect(Bool(false), "it did not run") }
+        #expect(ours.contains("PATH=\(path)\n"))
+        #expect(given.contains("A=b\n") && !given.contains("PATH="))
+    }
+
     @Test("Links only take what can be a conversation")
     func links() {
         #expect(CodexConnector.link(to: "01a2-f3", quietly: true)?.absoluteString == "codex://threads/wake/01a2-f3")

@@ -42,12 +42,15 @@ public struct Chain: Codable, Equatable, Sendable {
     public var inARow: Int
     /// How many of those before this turn stopped again right away, in a row.
     public var turnedAway: Int
+    /// That turn is still at work, as far as we know.
+    public var isRunning: Bool
 
-    public init(startedTurn: String, continuedAt: Date, inARow: Int = 1, turnedAway: Int = 0) {
+    public init(startedTurn: String, continuedAt: Date, inARow: Int = 1, turnedAway: Int = 0, isRunning: Bool = false) {
         self.startedTurn = startedTurn
         self.continuedAt = continuedAt
         self.inARow = inARow
         self.turnedAway = turnedAway
+        self.isRunning = isRunning
     }
 
     public init(from decoder: any Decoder) throws {
@@ -55,6 +58,7 @@ public struct Chain: Codable, Equatable, Sendable {
         self.init(startedTurn: try values.decode(String.self, forKey: .startedTurn), continuedAt: try values.decode(Date.self, forKey: .continuedAt))
         try values.read(&inARow, .inARow)
         try values.read(&turnedAway, .turnedAway)
+        try values.read(&isRunning, .isRunning)
     }
 
     /// Our message has continued this stop with a new turn. Any other turn in between starts the count again.

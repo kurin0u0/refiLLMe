@@ -5,6 +5,8 @@ public enum Event: Equatable, Sendable {
     // From an agent.
     case stopped(QuotaStop)
     case turnStarted(Agent, conversation: String, NewTurn)
+    /// However it ended.
+    case turnEnded(Agent, conversation: String, turn: String)
     /// To the question with this number.
     case answer(Int, Answer)
 
@@ -14,14 +16,15 @@ public enum Event: Equatable, Sendable {
     case continueNow(StopID)
     case setPaused(Bool)
     case changeSettings(Settings)
-    /// Takes back what is still queued. Quit once `Engine.isSettled`.
-    case prepareToQuit
+    /// True takes back what is still queued: quit once `Engine.isSettled`. False when the user stays after all.
+    case setQuitting(Bool)
 
     // From the Mac.
     case launched
     /// Everything that happened to this agent before the launch has been told.
     case caughtUp(Agent)
-    case surroundings(Surroundings)
+    /// What keeps anything from being sent to this agent. Nil when all is well.
+    case blocked(Agent, Block?)
     case tick
 }
 
@@ -84,28 +87,34 @@ public struct Notice: Equatable, Sendable {
 
 /// What the Mac is doing. Not saved.
 public struct Surroundings: Equatable, Sendable {
+    /// Awake as well. A Mac that sleeps wakes up now and then with a dark screen, for moments too short for any work.
     public var isOnline = true
     public var isOnPower = true
     public var isLidClosed = false
-    /// Agents that must not be sent anything right now, and why.
-    public var blocked: [Agent: Block] = [:]
 
-    public enum Block: Equatable, Sendable {
-        /// Another tool also continues conversations and the user has not chosen yet.
-        case otherTool(String)
-        case missing
-        case tooOld
-        /// It is there, but works in a way we do not understand.
-        case incompatible
+    public init(isOnline: Bool = true, isOnPower: Bool = true, isLidClosed: Bool = false) {
+        self.isOnline = isOnline
+        self.isOnPower = isOnPower
+        self.isLidClosed = isLidClosed
     }
+}
 
-    public init() {}
+/// Why an agent must not be sent anything right now. Not saved.
+public enum Block: Equatable, Sendable {
+    /// Another tool also continues conversations and the user has not chosen yet.
+    case otherTool(String)
+    case missing
+    case tooOld
+    /// It is there, but works in a way we do not understand.
+    case incompatible
+    /// Nobody can tell whether another tool continues conversations as well.
+    case unchecked
 }
 
 /// Why nothing is sent although the time has come.
 public enum Hold: Equatable, Sendable {
     case paused
-    case blocked(Surroundings.Block)
+    case blocked(Block)
     case offline
     case lidClosed
 }
@@ -115,7 +124,14 @@ public enum Hold: Equatable, Sendable {
 public struct Engine: Sendable {
     public private(set) var state: State
     public private(set) var settings: Settings
-    public private(set) var surroundings: Surroundings
+    /// To be set before every event. By itself it does nothing; the event decides what to make of it.
+    public var surroundings: Surroundings {
+        didSet {
+            guard !surroundings.isOnline else { return }
+            for index in state.records.indices { state.records[index].failedAsks = 0 }
+        }
+    }
+    public private(set) var blocks: [Agent: Block]
     /// Records whose "continue now" is still waiting for an answer.
     private var impatient: Set<StopID> = []
     /// The one question about each record whose answer still counts.
@@ -123,16 +139,19 @@ public struct Engine: Sendable {
     private var lastNumber = 0
     /// Agents that have not told yet what happened while the app was not running.
     private var catchingUp: Set<Agent> = []
+    /// The last turn that ended, by conversation. We may only learn later that it was ours.
+    private var endedTurns: [String: String] = [:]
     private var isQuitting = false
     private let timing: Timing
 
     public init(
         state: State = State(), settings: Settings = Settings(), surroundings: Surroundings = Surroundings(),
-        timing: Timing = Timing()
+        blocks: [Agent: Block] = [:], timing: Timing = Timing()
     ) {
         self.state = state
         self.settings = settings
         self.surroundings = surroundings
+        self.blocks = blocks
         self.timing = timing
     }
 
@@ -143,6 +162,9 @@ public struct Engine: Sendable {
             stopped(stop, now, &effects)
         case .turnStarted(let agent, let conversation, let turn):
             turnStarted(agent, conversation, turn, now, &effects)
+        case .turnEnded(_, let conversation, let turn):
+            endedTurns[conversation] = turn
+            if state.chains[conversation]?.startedTurn == turn { state.chains[conversation]?.isRunning = false }
         case .answer(let number, let answer):
             answered(number, answer, now, &effects)
         case .skip(let id):
@@ -154,9 +176,9 @@ public struct Engine: Sendable {
         case .setPaused(let isPaused):
             state.isPaused = isPaused
             if isPaused { holdEverything(now, &effects) }
-        case .prepareToQuit:
-            isQuitting = true
-            holdEverything(now, &effects)
+        case .setQuitting(let isQuitting):
+            self.isQuitting = isQuitting
+            if isQuitting { holdEverything(now, &effects) }
         case .changeSettings(let new):
             settings = new
             applyRulesAgain(now, &effects)
@@ -164,11 +186,8 @@ public struct Engine: Sendable {
             launched(now, &effects)
         case .caughtUp(let agent):
             catchingUp.remove(agent)
-        case .surroundings(let new):
-            surroundings = new
-            if !new.isOnline {
-                for index in state.records.indices { state.records[index].failedAsks = 0 }
-            }
+        case .blocked(let agent, let block):
+            blocks[agent] = block
         case .tick:
             break
         }
@@ -183,30 +202,38 @@ public struct Engine: Sendable {
     /// of another one, waits for an event instead.
     public func nextDue() -> Date? {
         let busy = Set(state.records.lazy.filter(\.phase.isBusy).map(\.id.agent))
-        return state.records.compactMap { record in
+        let due = state.records.compactMap { record in
             let agent = record.id.agent
             let isHeldBack = catchingUp.contains(agent) || busy.contains(agent) || hold(for: agent) != nil || isBehindAnother(record)
-            return record.phase == .waiting && isHeldBack ? nil : record.due
-        }.min()
+            return (record.phase == .waiting && isHeldBack) || hasToWait(record) ? nil : record.due
+        }
+        return (due + state.chains.values.filter(\.isRunning).map { $0.continuedAt + timing.maxRunning }).min()
     }
 
     public func hold(for agent: Agent) -> Hold? {
         if state.isPaused || isQuitting { return .paused }
-        if let block = surroundings.blocked[agent] { return .blocked(block) }
+        if let block = blocks[agent] { return .blocked(block) }
         if !surroundings.isOnline { return .offline }
         if surroundings.isLidClosed, !surroundings.isOnPower { return .lidClosed }
         return nil
     }
 
-    /// True while a conversation waits for its reset, so the Mac should not fall asleep.
-    public var isWaiting: Bool {
-        !state.isPaused && state.records.contains { $0.phase == .waiting || $0.phase.isBusy || $0.phase == .queued }
+    /// The Mac should not fall asleep: a conversation waits for its turn, or works now that it has been continued.
+    public var needsAwake: Bool {
+        state.records.contains { record in
+            let isAtWork = record.outcome == .continued && state.chains[record.stop.conversation]?.isRunning == true
+            guard isAtWork || record.isUnderWay, !settings.unmanaged.contains(record.id.agent) else { return false }
+            return switch hold(for: record.id.agent) {
+            case .paused, .blocked: false
+            case .offline, .lidClosed, nil: true
+            }
+        }
     }
 
-    /// Whether this question still has to be answered, and nobody has changed their mind since.
+    /// Whether this question still has to be answered: nobody has changed their mind since, and nothing has come in between.
     public func isWanted(_ number: Int) -> Bool {
         guard let id = open.first(where: { $0.value == number })?.key, let record = record(id) else { return false }
-        return !record.isUnwanted
+        return !record.isUnwanted && hold(for: id.agent) == nil
     }
 
     /// Nothing is on its way any more, so quitting cannot leave a message behind unnoticed.
@@ -286,6 +313,9 @@ public struct Engine: Sendable {
     private mutating func turnStarted(
         _ agent: Agent, _ conversation: String, _ turn: NewTurn, _ now: Date, _ effects: inout [Effect]
     ) {
+        if let chain = state.chains[conversation], chain.startedTurn != turn.id, turn.startedAt >= chain.continuedAt {
+            state.chains[conversation]?.isRunning = false
+        }
         for index in activeIndices(agent, conversation) {
             let stop = state.records[index].stop
             guard turn.id != stop.id.turn, turn.startedAt >= stop.stoppedAt.addingTimeInterval(-1) else { continue }
@@ -314,6 +344,7 @@ public struct Engine: Sendable {
         let record = state.records[index]
         let earlier = state.chains[record.stop.conversation]
         state.chains[record.stop.conversation] = Chain(turn, continuing: record.stop, after: earlier, timing: timing)
+        state.chains[record.stop.conversation]?.isRunning = endedTurns[record.stop.conversation] != turn.id
         finish(index, .continued, now)
         if record.cancellation != nil { state.records[index].reason = .tooLateToStop }
         notify(.continued, record.stop, &effects)
@@ -378,6 +409,8 @@ public struct Engine: Sendable {
                 }
                 return
             }
+            // What is known of an earlier message says nothing about this one.
+            state.records[index].queueItem = nil
             enter(.sending, index, now, due: now + timing.answerLimit)
             ask(.send, index, &effects)
         }
@@ -402,6 +435,7 @@ public struct Engine: Sendable {
             enter(.verifying, index, now, due: certainAt)
             return
         }
+        if case .unreadable = answer {} else { state.records[index].failedAsks = 0 }
         switch answer {
         case .found(let item):
             // Then another message started the turn. The user can queue some as well.
@@ -416,9 +450,11 @@ public struct Engine: Sendable {
                 isUnclear(index, now, &effects)
             }
         case .unreadable:
-            if let turn = state.records[index].newTurn, turn.starter == .queue {
-                // Started by a queued message, so most likely by ours.
-                continued(index, by: turn, now, &effects)
+            guard state.records[index].newTurn?.starter == .queue else { return isUnclear(index, now, &effects) }
+            // Most likely our message has started that turn. But if it was one of the user's, ours is still behind it.
+            state.records[index].failedAsks += 1
+            if state.records[index].failedAsks < Count.maxLooks {
+                enter(.verifying, index, now, due: now + timing.askAgain)
             } else {
                 isUnclear(index, now, &effects)
             }
@@ -533,13 +569,15 @@ public struct Engine: Sendable {
                 break
             }
         }
+        // The settings may have been saved after the list for the last time.
+        applyRulesAgain(now, &effects)
     }
 
     /// Does whatever has become due.
     private mutating func advance(_ now: Date, _ effects: inout [Effect]) {
         for index in state.records.indices {
-            guard let due = state.records[index].due, due <= now else { continue }
             let record = state.records[index]
+            guard let due = record.due, due <= now, !hasToWait(record) else { continue }
             switch record.phase {
             case .askingQuota:
                 couldNotAsk(index, .quotaUnreadable, now, &effects)
@@ -562,6 +600,9 @@ public struct Engine: Sendable {
             }
         }
         for agent in Agent.allCases { startNext(agent, now, &effects) }
+        for (conversation, chain) in state.chains where chain.isRunning && now >= chain.continuedAt + timing.maxRunning {
+            state.chains[conversation]?.isRunning = false
+        }
     }
 
     /// Takes the next conversation whose time has come, earliest stop first, one at a time.
@@ -672,6 +713,11 @@ public struct Engine: Sendable {
             settle(index, now)
             return
         }
+        guard hold(for: state.records[index].id.agent) == nil else {
+            // Something has come in between, which is no failure.
+            enter(.waiting, index, now, due: now)
+            return
+        }
         state.records[index].attempts += 1
         if state.records[index].attempts >= Count.maxAttempts {
             needsAttention(index, .sendFailed, now, &effects)
@@ -687,7 +733,8 @@ public struct Engine: Sendable {
         let certainAt = now + timing.beforeLooking
         state.records[index].mayRetry = mayRetry
         state.records[index].certainAt = certainAt
-        enter(.verifying, index, now, due: certainAt)
+        // One that is not wanted any more is looked for at once: the agent can take it at any moment.
+        enter(.verifying, index, now, due: state.records[index].isUnwanted ? now : certainAt)
     }
 
     private mutating func look(_ index: Int, _ now: Date, _ effects: inout [Effect]) {
@@ -799,6 +846,16 @@ public struct Engine: Sendable {
             let record = state.records[$0]
             return record.isActive && record.id.agent == agent && record.stop.conversation == conversation
         }
+    }
+
+    /// Its time may have come, but something else has to happen first.
+    private func hasToWait(_ record: Record) -> Bool {
+        let agent = record.id.agent
+        // What has become of its message while the app was not running will be told in a moment, and that decides what to
+        // do next. Taking a message back does not wait for it, nor does anything that has been asked.
+        if catchingUp.contains(agent), [.verifying, .queued, .remindOnly].contains(record.phase) { return true }
+        // Opening its conversation would lead to nothing now, and there are only two attempts.
+        return record.phase == .queued && record.wakes < 2 && hold(for: agent) != nil
     }
 
     /// A message for another stop of the same conversation may still be out.

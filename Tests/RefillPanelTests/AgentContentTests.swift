@@ -15,6 +15,8 @@ import Testing
         (.tooOld(version: "0.140.0", oldest: "0.149.0"), "Too old",
          "This is version 0.140.0. refiLLMe needs 0.149.0 or newer, so please update the ChatGPT app.", .bad),
         (.incompatible, "Cannot be used", "It does not answer as expected, so nothing is sent. An update of ChatGPT or refiLLMe may help.", .bad),
+        (.unchecked, "Not checked yet",
+         "It is not clear whether another tool also continues conversations, so nothing is sent. refiLLMe looks again in a few minutes.", .bad),
     ] as [(AgentHealth.Status, String, String?, AgentContent.Light)])
     func states(status: AgentHealth.Status, word: String, detail: String?, light: AgentContent.Light) {
         let content = content(AgentHealth(status))
@@ -35,6 +37,19 @@ import Testing
         // Whether a line in Terminal has worked can be seen. A switch inside another app cannot.
         #expect(content.rivals.map(\.needsWord) == [false, true])
         #expect(self.content(health, in: .chinese).rivals[0].title == "one.py 也在自动继续 Codex")
+    }
+
+    @Test("2.2: as long as one is known, nobody asks whether there is any")
+    func knownAndUnchecked() {
+        let health = AgentHealth(.unchecked, otherTools: [OtherTool(name: "Two", exit: .menuBar)])
+        let known = content(health)
+        #expect(known.rivals.map(\.name) == ["Two"])
+        #expect(known.status == "Another tool is at work")
+        #expect(known.detail == nil)
+        let harmless = content(health) { $0.harmlessTools = ["Two"] }
+        #expect(harmless.harmless == ["Two"])
+        #expect(harmless.status == "Not checked yet")
+        #expect(harmless.light == .bad)
     }
 
     @Test("2.2: the choice is kept in sight, so that it can be undone")

@@ -151,7 +151,7 @@ enum Gallery {
                 $0.since = Date() - 90000
             },
         ]
-        return Runner.Snapshot(state: state, settings: chosen, isWaiting: true)
+        return Runner.Snapshot(state: state, settings: chosen)
     }
 
     static func paused(in language: String) -> Runner.Snapshot {

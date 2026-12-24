@@ -96,7 +96,8 @@ private struct World {
     mutating func calmDown() {
         isCalm = true
         feed(.setPaused(false))
-        feed(.surroundings(Surroundings()))
+        engine.surroundings = Surroundings()
+        feed(.blocked(.codex, nil))
         for key in conversations.keys { conversations[key]?.isLoaded = true }
         for _ in 0..<80 {
             pass(3600)
@@ -172,13 +173,13 @@ private struct World {
         new.isOnline = chance(70)
         new.isOnPower = chance(70)
         new.isLidClosed = chance(30)
-        if chance(15) { new.blocked[.codex] = .otherTool("x") }
-        feed(.surroundings(new))
+        engine.surroundings = new
+        feed(.blocked(.codex, chance(15) ? .otherTool("x") : nil))
     }
 
     /// The app quits or crashes. Whatever was on its way back is lost.
     mutating func restart() {
-        if chance(50) { feed(.prepareToQuit) }
+        if chance(50) { feed(.setQuitting(true)) }
         pending = pending.compactMap { coming in
             switch coming.what {
             case .event(.stopped): coming
@@ -193,7 +194,7 @@ private struct World {
         } catch {
             problems.append("state does not survive saving: \(error)")
         }
-        engine = Engine(state: state, settings: engine.settings, surroundings: engine.surroundings)
+        engine = Engine(state: state, settings: engine.settings, surroundings: engine.surroundings, blocks: engine.blocks)
         feed(.launched)
         // The log scan at launch reports the newest turn of every conversation again.
         for (key, conversation) in conversations.sorted(by: { $0.key < $1.key }) {
@@ -285,13 +286,7 @@ private struct World {
                 checkAllowed(id, key)
                 pending.append((now + (chance(20) ? Double.random(in: 0...15, using: &random) : 0.2), .command(id, key, number)))
             case .look:
-                if isBroken {
-                    later(.answer(number, .looked(.unreadable("x"))), within: 5)
-                    // Then a turn that a queued message started is taken for ours. When it was the user's, ours is
-                    // out of sight: it runs once more, but nothing is sent again for it.
-                    if conversations[key]?.lastTurn?.starter == .queue { loseSight(of: key) }
-                    return
-                }
+                if isBroken { return later(.answer(number, .looked(.unreadable("x"))), within: 5) }
                 let item = conversations[key]?.ours.first
                 later(.answer(number, .looked(item.map { .found(item: $0) } ?? .missing)), within: 1)
             case .withdraw(let item):
@@ -308,12 +303,6 @@ private struct World {
         case .notify:
             break
         }
-    }
-
-    /// Our message stays in the queue, and from now on it counts as one of the user's.
-    mutating func loseSight(of key: String) {
-        guard let index = conversations[key]?.queue.firstIndex(where: { $0.stop != nil }) else { return }
-        conversations[key]?.queue[index].stop = nil
     }
 
     mutating func enter(_ item: String, _ id: StopID, _ key: String) {

@@ -46,14 +46,38 @@ public struct OtherTools: Sendable {
         }.map(\.tool)
     }
 
-    /// Those on this Mac. Looks at the list of processes and the names of the login items, nothing else.
-    public static func look(home: String = NSHomeDirectory()) async -> [OtherTool] {
+    /// What came of one look.
+    struct Look: Equatable, Sendable {
+        /// Those known to be there.
+        var tools: [OtherTool]
+        /// False when the list of processes could not be read, so there may be more.
+        var isComplete = true
+    }
+
+    /// Looks at the list of processes and the names of the login items, nothing else.
+    /// - Parameters:
+    ///   - last: What was found the last time. Still counts when the list of processes cannot be read.
+    ///   - processes: The command lines, or nil when nobody knows.
+    static func look(
+        home: String = NSHomeDirectory(), last: [OtherTool] = [], processes: () async -> [String]? = runningProcesses
+    ) async -> Look {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: home + "/Library/LaunchAgents")) ?? []
         let loginItems = Set(files.filter { $0.hasSuffix(".plist") }.map { String($0.dropLast(".plist".count)) })
-        var processes: [String] = []
-        if case .ended(0, let output, _) = await Command.run("/bin/ps", ["-axww", "-o", "command="], limit: .seconds(10)) {
-            processes = output.split(separator: "\n").map(String.init)
+        if let processes = await processes() { return Look(tools: found(processes: processes, loginItems: loginItems)) }
+        let certain = found(processes: [], loginItems: loginItems)
+        return Look(tools: certain + last.filter { !certain.contains($0) }, isComplete: false)
+    }
+
+    private static func runningProcesses() async -> [String]? {
+        // Some command lines are very long. A list that has been cut off says nothing about the rest.
+        let most = 1 << 24
+        // The Mac may fall asleep in between, and then the first attempt is out of time when it wakes up.
+        for _ in 1...2 {
+            if case .ended(0, let output, _) = await Command.run("/bin/ps", ["-axww", "-o", "command="], limit: .seconds(10), most: most),
+               output.utf8.count < most {
+                return output.split(separator: "\n").map(String.init)
+            }
         }
-        return found(processes: processes, loginItems: loginItems)
+        return nil
     }
 }

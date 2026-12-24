@@ -84,8 +84,19 @@
 "banner.missing" = "{agent} was not found, so nothing is sent.";
 "banner.tooOld" = "{agent} is too old, so nothing is sent. Please update the ChatGPT app.";
 "banner.incompatible" = "{agent} does not answer as expected, so nothing is sent.";
+"banner.unchecked" = "It is not clear whether another tool also continues {agent}, so nothing is sent for now.";
 "button.choose" = "Choose";
 "button.setUp" = "Set Up";
+
+/* Before quitting */
+"quit.title" = "Quit while conversations are waiting?";
+"quit.text" = "While refiLLMe is closed, nothing continues after a reset. It picks up the list again the next time you open it.";
+"quit.messageTitle" = "A message could not be taken back";
+"quit.messageText" = "It may still be queued in Codex and run after you quit.";
+"quit.unsavedTitle" = "The list could not be saved";
+"quit.unsavedText" = "If you quit now, the latest changes are lost. Is the disk full?";
+"button.quitAnyway" = "Quit Anyway";
+"button.cancel" = "Cancel";
 
 /* The icon, for VoiceOver */
 "icon.idle" = "refiLLMe, nothing is waiting";
@@ -111,6 +122,8 @@
 "agent.tooOldDetail" = "This is version {version}. refiLLMe needs {oldest} or newer, so please update the ChatGPT app.";
 "agent.incompatible" = "Cannot be used";
 "agent.incompatibleDetail" = "It does not answer as expected, so nothing is sent. An update of ChatGPT or refiLLMe may help.";
+"agent.unchecked" = "Not checked yet";
+"agent.uncheckedDetail" = "It is not clear whether another tool also continues conversations, so nothing is sent. refiLLMe looks again in a few minutes.";
 "agent.notSupportedYet" = "Not supported yet";
 "agent.leftToOther" = "Left to another tool";
 "agent.hasRival" = "Another tool is at work";

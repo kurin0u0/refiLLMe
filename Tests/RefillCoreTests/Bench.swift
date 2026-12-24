@@ -29,6 +29,13 @@ struct Bench {
         return steps
     }
 
+    /// The Mac has changed, and the next look at the clock notices.
+    @discardableResult
+    mutating func on(_ surroundings: Surroundings) -> [Step] {
+        engine.surroundings = surroundings
+        return on(.tick)
+    }
+
     /// Answers the last question. Without one, the engine gets a number it does not know.
     @discardableResult
     mutating func on(_ reply: Reply) -> [Step] {

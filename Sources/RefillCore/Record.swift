@@ -104,6 +104,9 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
     /// Something for the user to see or to wait for.
     public var isPending: Bool { isActive && !isDismissed }
 
+    /// On its way to being continued, without anything left to do for the user.
+    public var isUnderWay: Bool { isActive && phase != .attention && phase != .remindOnly }
+
     /// A message that is on its way has to come back.
     var isUnwanted: Bool { cancellation != nil || newTurn != nil }
 

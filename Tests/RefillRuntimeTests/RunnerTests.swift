@@ -11,6 +11,7 @@ private actor FakeAgent: AgentConnector {
 
     private(set) var calls: [String] = []
     private var sendResult = SendResult.queued(item: "q1")
+    private var withdrawResult = WithdrawResult.withdrawn
     private var onSend: @Sendable () -> Void = {}
     private var beforeSending: @Sendable () async -> Void = {}
 
@@ -20,6 +21,7 @@ private actor FakeAgent: AgentConnector {
     }
 
     func answer(sendWith result: SendResult) { sendResult = result }
+    func answer(withdrawWith result: WithdrawResult) { withdrawResult = result }
     func whenSending(_ action: @escaping @Sendable () -> Void) { onSend = action }
     /// While looking for the command, for example.
     func whenPreparing(_ action: @escaping @Sendable () async -> Void) { beforeSending = action }
@@ -51,7 +53,7 @@ private actor FakeAgent: AgentConnector {
 
     func withdraw(_ item: String?, from conversation: String) async -> WithdrawResult {
         calls.append("withdraw \(conversation) \(item ?? "?")")
-        return .withdrawn
+        return withdrawResult
     }
 
     func wake(_ conversation: String, quietly: Bool) async {
@@ -74,6 +76,7 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
     private let store: Store
     private let agent = FakeAgent()
     private let notices = Box<[Notice.Kind]>([])
+    private let surroundings = Box(Surroundings())
 
     init() throws {
         folder = try TemporaryFolder()
@@ -84,10 +87,10 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
     }
 
     private func runner() throws -> Runner {
-        let notices = notices
+        let (notices, surroundings) = (notices, surroundings)
         return Runner(
             contents: try store.load(now: Date()), store: store, connectors: [agent],
-            hooks: .init(message: { _ in "go on" }, notify: { notices.value.append($0.kind) })
+            hooks: .init(surroundings: { surroundings.value }, message: { _ in "go on" }, notify: { notices.value.append($0.kind) })
         )
     }
 
@@ -126,6 +129,21 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(try store.load(now: Date()).state.records.first?.outcome == .continued)
     }
 
+    @Test("9.5: nobody says that the lid was closed, and still nothing is sent")
+    func closedLid() async throws {
+        let runner = try runner()
+        await runner.start()
+        surroundings.value = Surroundings(isOnPower: false, isLidClosed: true)
+        agent.report.yield(.stopped(stop()))
+        #expect(await wait { await runner.snapshot.holds[.codex] == .lidClosed })
+        #expect(await agent.calls.isEmpty)
+        #expect(await runner.snapshot.isOnPower == false)
+
+        surroundings.value = Surroundings(isLidClosed: true)
+        await runner.handle(.tick)
+        #expect(await wait { await runner.snapshot.state.records.first?.phase == .queued })
+    }
+
     @Test("Sends nothing when the list cannot be saved")
     func doesNotSendUnsaved() async throws {
         let runner = try runner()
@@ -152,7 +170,7 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
 
         await runner.handle(.skip(StopID(agent: .codex, turn: "t1")))
         #expect(await !runner.snapshot.isSaved)
-        #expect(await !runner.prepareToQuit(within: .seconds(1)))
+        #expect(await runner.prepareToQuit(within: .seconds(1)) == .unsavedList)
 
         try FileManager.default.removeItem(at: file)
         try kept.write(to: file)
@@ -173,6 +191,24 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         })
         try await Task.sleep(for: .milliseconds(50))
         #expect(await agent.calls == ["quota", "movedOn c1 t1"])
+    }
+
+    @Test("9.1: the network is gone right before the command runs, so it goes out later")
+    func goesOffline() async throws {
+        let runner = try runner()
+        let surroundings = surroundings
+        await agent.whenPreparing { surroundings.value = Surroundings(isOnline: false) }
+        await runner.start()
+        agent.report.yield(.stopped(stop()))
+        #expect(await wait { await runner.snapshot.holds[.codex] == .offline })
+        #expect(await agent.calls == ["quota", "movedOn c1 t1"])
+        #expect(await runner.snapshot.state.records.first?.phase == .waiting)
+        #expect(await runner.snapshot.state.records.first?.attempts == 0)
+
+        await agent.whenPreparing {}
+        surroundings.value = Surroundings()
+        await runner.handle(.tick)
+        #expect(await wait { await runner.snapshot.state.records.first?.phase == .queued })
     }
 
     @Test("Does nothing before the agent has told what happened in the meantime")
@@ -211,9 +247,25 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         await runner.start()
         agent.report.yield(.stopped(stop()))
         #expect(await wait { await runner.snapshot.state.records.first?.phase == .queued })
-        #expect(await runner.prepareToQuit(within: .seconds(5)))
+        #expect(await runner.prepareToQuit(within: .seconds(5)) == nil)
         #expect(await agent.calls.last == "withdraw c1 q1")
         #expect(try store.load(now: Date()).state.records.first?.phase == .waiting)
+    }
+
+    @Test("7.5: says so when a message stays behind, and goes on when the user stays")
+    func quitsWithLeftover() async throws {
+        let runner = try runner()
+        await agent.answer(withdrawWith: .failed("no such method"))
+        await runner.start()
+        agent.report.yield(.stopped(stop()))
+        #expect(await wait { await runner.snapshot.state.records.first?.phase == .queued })
+        #expect(await runner.prepareToQuit(within: .seconds(5)) == .message)
+
+        // Taken back in a second attempt, so it has to be sent again.
+        await agent.answer(withdrawWith: .withdrawn)
+        #expect(await runner.prepareToQuit(within: .seconds(5)) == nil)
+        await runner.handle(.setQuitting(false))
+        #expect(await wait { await agent.calls.count { $0.hasPrefix("send") } == 2 })
     }
 
     @Test("Goes on with the saved list after a restart")
@@ -238,10 +290,9 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         state.records = [record]
         try store.save(state)
 
-        var surroundings = Surroundings()
-        surroundings.blocked[.codex] = .otherTool("Other")
         let runner = try runner()
-        await runner.start(in: surroundings)
+        surroundings.value = Surroundings(isOnline: false)
+        await runner.start(with: [.codex: .otherTool("Other")])
         #expect(await wait { await runner.snapshot.state.records.first?.outcome == .skipped })
         #expect(await agent.calls == ["withdraw c1 q1"])
     }

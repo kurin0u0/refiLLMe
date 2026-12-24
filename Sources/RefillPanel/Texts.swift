@@ -88,8 +88,19 @@ public struct Texts: Sendable {
         case bannerMissing = "banner.missing"
         case bannerTooOld = "banner.tooOld"
         case bannerIncompatible = "banner.incompatible"
+        case bannerUnchecked = "banner.unchecked"
         case bannerChoose = "button.choose"
         case bannerSetUp = "button.setUp"
+
+        // Before quitting
+        case quitTitle = "quit.title"
+        case quitText = "quit.text"
+        case quitMessageTitle = "quit.messageTitle"
+        case quitMessageText = "quit.messageText"
+        case quitUnsavedTitle = "quit.unsavedTitle"
+        case quitUnsavedText = "quit.unsavedText"
+        case quitAnyway = "button.quitAnyway"
+        case cancel = "button.cancel"
 
         // The icon, for VoiceOver
         case iconIdle = "icon.idle"
@@ -115,6 +126,8 @@ public struct Texts: Sendable {
         case agentTooOldDetail = "agent.tooOldDetail"
         case agentIncompatible = "agent.incompatible"
         case agentIncompatibleDetail = "agent.incompatibleDetail"
+        case agentUnchecked = "agent.unchecked"
+        case agentUncheckedDetail = "agent.uncheckedDetail"
         case agentNotSupportedYet = "agent.notSupportedYet"
         case agentLeftToOther = "agent.leftToOther"
         case agentHasRival = "agent.hasRival"

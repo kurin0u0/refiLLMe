@@ -8,24 +8,29 @@ public actor Runner {
         public var state: State
         public var settings: Settings
         public var holds: [Agent: Hold]
-        public var isWaiting: Bool
+        /// The Mac should not fall asleep now.
+        public var needsAwake: Bool
+        public var isOnPower: Bool
         /// False when the last change could not be written to disk. Tried again until it works.
         public var isSaved: Bool
 
         public init(
-            state: State = State(), settings: Settings = Settings(), holds: [Agent: Hold] = [:], isWaiting: Bool = false,
-            isSaved: Bool = true
+            state: State = State(), settings: Settings = Settings(), holds: [Agent: Hold] = [:], needsAwake: Bool = false,
+            isOnPower: Bool = true, isSaved: Bool = true
         ) {
             self.state = state
             self.settings = settings
             self.holds = holds
-            self.isWaiting = isWaiting
+            self.needsAwake = needsAwake
+            self.isOnPower = isOnPower
             self.isSaved = isSaved
         }
     }
 
     public struct Hooks: Sendable {
         public var now: @Sendable () -> Date
+        /// Asked before every decision, because nobody tells when the lid is closed or the plug is pulled.
+        public var surroundings: @Sendable () -> Surroundings
         /// The message for an agent, in the user's language.
         public var message: @Sendable (Agent) -> String
         public var notify: @Sendable (Notice) -> Void
@@ -33,11 +38,13 @@ public actor Runner {
 
         public init(
             now: @escaping @Sendable () -> Date = { Date() },
+            surroundings: @escaping @Sendable () -> Surroundings = { Surroundings() },
             message: @escaping @Sendable (Agent) -> String,
             notify: @escaping @Sendable (Notice) -> Void = { _ in },
             changed: @escaping @Sendable (Snapshot) -> Void = { _ in }
         ) {
             self.now = now
+            self.surroundings = surroundings
             self.message = message
             self.notify = notify
             self.changed = changed
@@ -71,15 +78,16 @@ public actor Runner {
         var holds: [Agent: Hold] = [:]
         for agent in Agent.allCases { holds[agent] = engine.hold(for: agent) }
         return Snapshot(
-            state: engine.state, settings: engine.settings, holds: holds, isWaiting: engine.isWaiting, isSaved: isSaved
+            state: engine.state, settings: engine.settings, holds: holds, needsAwake: engine.needsAwake,
+            isOnPower: engine.surroundings.isOnPower, isSaved: isSaved
         )
     }
 
     /// Picks up the saved list and starts listening to the agents. Has to come before any other event:
     /// what was half done when the app went down is only sorted out here.
-    public func start(in surroundings: Surroundings = Surroundings()) {
+    public func start(with blocks: [Agent: Block] = [:]) {
         handle(.launched)
-        handle(.surroundings(surroundings))
+        for (agent, block) in blocks { handle(.blocked(agent, block)) }
         for connector in connectors.values {
             listeners.append(Task { [weak self] in
                 for await event in connector.events { await self?.handle(event) }
@@ -88,6 +96,7 @@ public actor Runner {
     }
 
     public func handle(_ event: Event) {
+        engine.surroundings = hooks.surroundings()
         let effects = engine.handle(event, now: hooks.now())
         save()
         effects.forEach(perform)
@@ -110,16 +119,24 @@ public actor Runner {
         }
     }
 
-    /// Takes back what is still queued. False when something could not be settled in time.
-    public func prepareToQuit(within limit: Duration) async -> Bool {
-        handle(.prepareToQuit)
+    /// What quitting would leave behind.
+    public enum Leftover: Equatable, Sendable {
+        /// It could not be taken back, or not in time. It may still run while refiLLMe is closed.
+        case message
+        case unsavedList
+    }
+
+    /// Takes back what is still queued. Anything left over is for the user to know; `.setQuitting(false)` if they stay.
+    public func prepareToQuit(within limit: Duration) async -> Leftover? {
+        handle(.setQuitting(true))
         let deadline = ContinuousClock.now + limit
         while !engine.isSettled, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        return isSaved && engine.isSettled && !engine.state.records.contains {
+        let isMessageLeft = !engine.isSettled || engine.state.records.contains {
             $0.isPending && ($0.phase == .queued || ($0.phase == .attention && $0.reason == .mayStillRun))
         }
+        return isMessageLeft ? .message : isSaved ? nil : .unsavedList
     }
 
     public func stop() {
@@ -154,7 +171,7 @@ public actor Runner {
                 .sent(.notStarted("the list could not be saved"))
             case .send:
                 .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation) {
-                    await self.engine.isWanted(question.number)
+                    await self.isStillWanted(question.number)
                 })
             case .look:
                 .looked(await connector.findQueued(in: question.conversation))
@@ -165,12 +182,18 @@ public actor Runner {
         }
     }
 
-    /// Wakes up when the engine next has something to do. Checks the wall clock at least once a
-    /// minute, because the time in between may have been spent asleep.
+    /// Asked right before the command runs. Getting that far can take a while, for example when Codex was updated.
+    private func isStillWanted(_ number: Int) -> Bool {
+        engine.surroundings = hooks.surroundings()
+        return engine.isWanted(number)
+    }
+
+    /// Wakes up when the engine next has something to do. Looks at the clock and at the Mac at least once a
+    /// minute, because the time in between may have been spent asleep, and because power or network may be back.
     private func setTimer() {
         timer?.cancel()
         let due = engine.nextDue()
-        guard due != nil || !isSaved else { return }
+        guard due != nil || engine.needsAwake || !isSaved else { return }
         let seconds = min(max((due ?? .distantFuture).timeIntervalSince(hooks.now()), isSaved ? 0 : 1), isSaved ? 60 : 10)
         timer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(seconds)) } catch { return }

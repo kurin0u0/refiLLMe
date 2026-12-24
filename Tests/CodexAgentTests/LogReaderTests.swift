@@ -140,6 +140,10 @@ struct OneConversationTests {
         (nil, #""on-request""#, .unreadable),
         ("workspace-write", nil, .unreadable),
         ("workspace-write", "123", .unreadable),
+        ("workspace-write", #""something-new""#, .unreadable),
+        ("workspace-write", "{}", .unreadable),
+        ("workspace-write", #"{"granular":{}}"#, .unreadable),
+        ("workspace-write", #"{"something-new":{"rules":true}}"#, .unreadable),
         ("danger-full-access", nil, .full),
     ])
     func access(sandbox: String?, approval: String?, expected: Access) throws {
@@ -413,6 +417,25 @@ struct FileTests {
         _ = await events.next()
         guard case .stopped(let stop, "garden")? = await events.next() else { Issue.record("no stop"); return }
         #expect(stop.turn == "t1")
+        await watcher.stop()
+    }
+
+    @Test("E9: a log that cannot be read right now gets another chance before the work begins, but not for ever", arguments: [2, 1000])
+    func keepsTrying(failures: Int) async throws {
+        let fake = try FakeSessions()
+        try fake.write("a", [L.meta("a")] + L.stoppedTurn("t1", from: 10, to: 60))
+        let attempts = Counter()
+        let watcher = LogWatcher(home: fake.home, interval: .milliseconds(5), now: { later }, open: { path in
+            if attempts.next() <= failures { throw CocoaError(.fileReadNoPermission) }
+            return try ConversationLog(path: path)
+        })
+        await watcher.start()
+        var before = 0
+        for await event in watcher.events {
+            if event == .caughtUp { break }
+            before += 1
+        }
+        #expect(before == (failures == 2 ? 2 : 0))
         await watcher.stop()
     }
 }
