@@ -20,16 +20,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let model = AppModel(texts: .current)
         model.showSettings = { [weak self] in self?.showSettings() }
+        do {
+            try model.load(from: .applicationSupportDirectory.appending(path: AppInfo.name, directoryHint: .isDirectory))
+        } catch {
+            // Another copy is running, or the list belongs to a newer version. Either way this one must not touch it.
+            return NSApp.terminate(nil)
+        }
         self.model = model
         statusItem = StatusItem(model: model)
         NSApp.mainMenu = MainMenu.make(model.texts, settings: #selector(showSettings))
         Task {
-            do {
-                try await model.start(folder: .applicationSupportDirectory.appending(path: AppInfo.name, directoryHint: .isDirectory))
-            } catch {
-                // Another copy is running, or the list belongs to a newer version. Either way this one must not touch it.
-                return NSApp.terminate(nil)
-            }
+            await model.start()
             if model.settings.setUpAt == nil { showSettings() }
         }
     }

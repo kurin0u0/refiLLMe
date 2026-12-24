@@ -329,6 +329,7 @@ private let t2 = StopID.turn("t2")
         bench.now += 5
         #expect(bench.on(.launched) == [])
         #expect(bench.phase(t1) == .verifying)
+        bench.on(.caughtUp(.codex))
         #expect(bench.wait(30) == [.look(t1, conversation: "c1")])
         bench.on(.looked(t1, .missing))
         #expect(bench.reason(t1) == .unclear)
@@ -822,6 +823,47 @@ private let t2 = StopID.turn("t2")
         #expect(other.on(.caughtUp(.antigravity)) == [])
         #expect(other.on(.caughtUp(.codex)) == [.askQuota(.codex)])
     }
+
+    /// Our message was on its way when the app was closed, two hours ago.
+    private func reopened(in phase: Phase, _ change: (inout Record) -> Void = { _ in }) -> Bench {
+        var record = Record(stop: .sample(), phase: phase, since: Bench.start + 3660, due: Bench.start + 3700)
+        record.queueItem = "q1"
+        change(&record)
+        var state = State()
+        state.records = [record]
+        var bench = Bench()
+        bench.engine = Engine(state: state, settings: bench.engine.settings)
+        bench.now += 3660 + 7200
+        return bench
+    }
+
+    @Test("E9: nobody opens the conversation or looks for the message before it is known what has become of it", arguments: [
+        (Phase.queued, Step.wake(t1, conversation: "c1", quietly: true)), (.verifying, .look(t1, conversation: "c1")),
+    ])
+    func knowsFirst(phase: Phase, next: Step) {
+        var bench = reopened(in: phase)
+        #expect(bench.on(.launched) == [])
+        #expect(bench.on(.tick) == [])
+        #expect(bench.engine.nextDue() == nil)
+        // It has started a turn in the meantime.
+        bench.on(.turn("t2", at: Bench.start + 3670))
+        bench.on(.caughtUp(.codex))
+        bench.on(.looked(t1, .missing))
+        #expect(bench.outcome(t1) == .continued)
+        #expect(bench.notices == [.continued])
+
+        // Nothing has happened, so the work goes on where it was.
+        var other = reopened(in: phase)
+        other.on(.launched)
+        #expect(other.on(.caughtUp(.codex)) == [next])
+    }
+
+    @Test("E9: a message is taken back at once, whatever has happened")
+    func takesBackAtOnce() {
+        var bench = reopened(in: .withdrawing) { $0.cancellation = .skipped }
+        #expect(bench.on(.launched) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        #expect(bench.engine.nextDue() != nil)
+    }
 }
 
 @Suite struct Several {
@@ -1081,6 +1123,23 @@ private let t2 = StopID.turn("t2")
         #expect(bench.phase(t1) == .waiting)
     }
 
+    @Test("E16: a hold that appears right before the command runs stops the send, and is no failure", arguments: 0..<4)
+    func lastMoment(index: Int) {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        let number = bench.numbers[t1]!
+        #expect(bench.engine.isWanted(number))
+        meet(index, &bench)
+        #expect(!bench.engine.isWanted(number))
+        #expect(bench.on(.sent(t1, .notStarted("no longer wanted"))) == [])
+        #expect(bench.phase(t1) == .waiting)
+        #expect(bench.engine.record(t1)?.attempts == 0)
+        #expect(bench.engine.nextDue() == nil)
+        bench.engine.surroundings = Surroundings()
+        #expect(bench.on(.blocked(.codex, nil)) == [.askQuota(.codex)])
+    }
+
     @Test("A closed lid on power is fine")
     func closedLidOnPower() {
         var bench = Bench()
@@ -1153,6 +1212,23 @@ private let t2 = StopID.turn("t2")
         bench.on(.turnEnded(.codex, conversation: "c1", turn: "t2"))
         #expect(!bench.engine.needsAwake)
         #expect(bench.engine.nextDue() == nil)
+    }
+
+    @Test("9.4: not for the continued turn either while paused, blocked or left to another tool")
+    func workingButHeld() {
+        var bench = continued()
+        bench.on(.setPaused(true))
+        #expect(!bench.engine.needsAwake)
+        bench.on(.setPaused(false))
+        #expect(bench.engine.needsAwake)
+        bench.on(.blocked(.codex, .otherTool("Other")))
+        #expect(!bench.engine.needsAwake)
+        bench.on(.blocked(.codex, nil))
+        #expect(bench.engine.needsAwake)
+        var settings = bench.engine.settings
+        settings.unmanaged = [.codex]
+        bench.on(.changeSettings(settings))
+        #expect(!bench.engine.needsAwake)
     }
 
     @Test("9.4: the turn is over before anybody knows that it was ours")

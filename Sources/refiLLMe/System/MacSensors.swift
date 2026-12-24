@@ -4,22 +4,23 @@ import IOKit.ps
 import Network
 import os
 import RefillCore
+import RefillRuntime
 
 /// Network, power, lid and sleep, read afresh whenever somebody asks.
 final class MacSensors: @unchecked Sendable {
     private let network = NWPathMonitor()
-    private let isAsleep = OSAllocatedUnfairLock(initialState: false)
+    private let sleep = OSAllocatedUnfairLock(initialState: SleepWatch())
     private var observers: [any NSObjectProtocol] = []
 
     /// - Parameter changed: The network is back or the Mac is awake again, so nothing has to wait for the next look.
     init(changed: @escaping @Sendable () -> Void) {
         network.pathUpdateHandler = { _ in changed() }
         network.start(queue: DispatchQueue(label: "network"))
-        for (name, isAsleep) in [
+        for (name, goesToSleep) in [
             (NSWorkspace.willSleepNotification, true), (NSWorkspace.didWakeNotification, false), (NSWorkspace.screensDidWakeNotification, false),
         ] {
             let observer = NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                self?.isAsleep.withLock { $0 = isAsleep }
+                self?.sleep.withLock { goesToSleep ? $0.willSleep() : $0.didWake() }
                 changed()
             }
             observers.append(observer)
@@ -35,8 +36,10 @@ final class MacSensors: @unchecked Sendable {
         Surroundings(isOnline: isAwake && network.currentPath.status == .satisfied, isOnPower: Self.isOnPower, isLidClosed: Self.isLidClosed)
     }
 
-    /// Nobody is told about the short moments with a dark screen in between. Whenever the screen is on, the Mac is awake.
-    private var isAwake: Bool { !isAsleep.withLock { $0 } || Self.isScreenOn }
+    private var isAwake: Bool {
+        let isScreenOn = Self.isScreenOn
+        return sleep.withLock { $0.isAwake(isScreenOn: isScreenOn) }
+    }
 
     private static var isScreenOn: Bool {
         let screen = CGMainDisplayID()

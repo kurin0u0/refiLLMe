@@ -193,6 +193,24 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(await agent.calls == ["quota", "movedOn c1 t1"])
     }
 
+    @Test("9.1: the network is gone right before the command runs, so it goes out later")
+    func goesOffline() async throws {
+        let runner = try runner()
+        let surroundings = surroundings
+        await agent.whenPreparing { surroundings.value = Surroundings(isOnline: false) }
+        await runner.start()
+        agent.report.yield(.stopped(stop()))
+        #expect(await wait { await runner.snapshot.holds[.codex] == .offline })
+        #expect(await agent.calls == ["quota", "movedOn c1 t1"])
+        #expect(await runner.snapshot.state.records.first?.phase == .waiting)
+        #expect(await runner.snapshot.state.records.first?.attempts == 0)
+
+        await agent.whenPreparing {}
+        surroundings.value = Surroundings()
+        await runner.handle(.tick)
+        #expect(await wait { await runner.snapshot.state.records.first?.phase == .queued })
+    }
+
     @Test("Does nothing before the agent has told what happened in the meantime")
     func waitsForNews() async throws {
         let first = try runner()

@@ -15,6 +15,7 @@ public actor CodexFinder {
     private let apps: @Sendable () async -> [String]
     private let clientVersion: String
     private var known: [String: (stamp: FileStamp, version: CodexVersion)] = [:]
+    private var otherTools: [OtherTool] = []
 
     /// - Parameter apps: Paths of desktop apps that may contain it, the likeliest first.
     public init(clientVersion: String, apps: @escaping @Sendable () async -> [String]) {
@@ -42,7 +43,8 @@ public actor CodexFinder {
         case .unusable: .incompatible
         case .missing: .missing
         }
-        return AgentHealth(status, otherTools: await OtherTools.look())
+        otherTools = await OtherTools.look(last: otherTools)
+        return AgentHealth(status, otherTools: otherTools)
     }
 
     public func command() async -> CodexCommand? {

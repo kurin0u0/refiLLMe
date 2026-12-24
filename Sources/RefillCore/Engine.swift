@@ -203,7 +203,7 @@ public struct Engine: Sendable {
         let due = state.records.compactMap { record in
             let agent = record.id.agent
             let isHeldBack = catchingUp.contains(agent) || busy.contains(agent) || hold(for: agent) != nil || isBehindAnother(record)
-            return record.phase == .waiting && isHeldBack ? nil : record.due
+            return (record.phase == .waiting && isHeldBack) || waitsForNews(record) ? nil : record.due
         }
         return (due + state.chains.values.filter(\.isRunning).map { $0.continuedAt + timing.maxRunning }).min()
     }
@@ -218,8 +218,9 @@ public struct Engine: Sendable {
 
     /// The Mac should not fall asleep: a conversation waits for its turn, or works now that it has been continued.
     public var needsAwake: Bool {
-        state.chains.values.contains(where: \.isRunning) || state.records.contains { record in
-            guard record.isUnderWay else { return false }
+        state.records.contains { record in
+            let isAtWork = record.outcome == .continued && state.chains[record.stop.conversation]?.isRunning == true
+            guard isAtWork || record.isUnderWay, !settings.unmanaged.contains(record.id.agent) else { return false }
             return switch hold(for: record.id.agent) {
             case .paused, .blocked: false
             case .offline, .lidClosed, nil: true
@@ -227,10 +228,10 @@ public struct Engine: Sendable {
         }
     }
 
-    /// Whether this question still has to be answered, and nobody has changed their mind since.
+    /// Whether this question still has to be answered: nobody has changed their mind since, and nothing has come in between.
     public func isWanted(_ number: Int) -> Bool {
         guard let id = open.first(where: { $0.value == number })?.key, let record = record(id) else { return false }
-        return !record.isUnwanted
+        return !record.isUnwanted && hold(for: id.agent) == nil
     }
 
     /// Nothing is on its way any more, so quitting cannot leave a message behind unnoticed.
@@ -566,8 +567,8 @@ public struct Engine: Sendable {
     /// Does whatever has become due.
     private mutating func advance(_ now: Date, _ effects: inout [Effect]) {
         for index in state.records.indices {
-            guard let due = state.records[index].due, due <= now else { continue }
             let record = state.records[index]
+            guard let due = record.due, due <= now, !waitsForNews(record) else { continue }
             switch record.phase {
             case .askingQuota:
                 couldNotAsk(index, .quotaUnreadable, now, &effects)
@@ -703,6 +704,11 @@ public struct Engine: Sendable {
             settle(index, now)
             return
         }
+        guard hold(for: state.records[index].id.agent) == nil else {
+            // Something has come in between, which is no failure.
+            enter(.waiting, index, now, due: now)
+            return
+        }
         state.records[index].attempts += 1
         if state.records[index].attempts >= Count.maxAttempts {
             needsAttention(index, .sendFailed, now, &effects)
@@ -830,6 +836,12 @@ public struct Engine: Sendable {
             let record = state.records[$0]
             return record.isActive && record.id.agent == agent && record.stop.conversation == conversation
         }
+    }
+
+    /// What has become of its message while the app was not running will be told in a moment, and that decides what to do
+    /// next. Taking a message back does not wait for it, nor does anything that has been asked.
+    private func waitsForNews(_ record: Record) -> Bool {
+        catchingUp.contains(record.id.agent) && [.verifying, .queued, .remindOnly].contains(record.phase)
     }
 
     /// A message for another stop of the same conversation may still be out.

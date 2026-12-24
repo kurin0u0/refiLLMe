@@ -171,7 +171,7 @@ public actor Runner {
                 .sent(.notStarted("the list could not be saved"))
             case .send:
                 .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation) {
-                    await self.engine.isWanted(question.number)
+                    await self.isStillWanted(question.number)
                 })
             case .look:
                 .looked(await connector.findQueued(in: question.conversation))
@@ -180,6 +180,12 @@ public actor Runner {
             }
             handle(.answer(question.number, answer))
         }
+    }
+
+    /// Asked right before the command runs. Getting that far can take a while, for example when Codex was updated.
+    private func isStillWanted(_ number: Int) -> Bool {
+        engine.surroundings = hooks.surroundings()
+        return engine.isWanted(number)
     }
 
     /// Wakes up when the engine next has something to do. Looks at the clock and at the Mac at least once a
