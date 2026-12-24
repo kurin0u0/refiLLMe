@@ -153,7 +153,7 @@ flowchart TD
 
 1. **和 `main` 冲突**：作者 rebase 最新 `main`，解完冲突再查一次：确认不再冲突，并把本单的测试再跑一遍。rebase 后只能用 `git push --force-with-lease` 推自己的单分支，不动别人的分支，不强推 `main`。
 2. **作者开合并请求**：按 [PR 模板](../../.github/pull_request_template.md)写清改了什么、怎么测的（命令和结果）、风险等级、关联的单和功能开关。PR 标题以自己的后缀结尾。
-3. **审阅位**：先排除所有在这个 PR 里提交过代码的角色，包括原作者和接手过的 DeepSeek。审阅方一对所有改动每次都要，按 Gemini → DeepSeek → Claude → ChatGPT 的顺序，取第一个没被排除的。审阅方二也每次都要，从排除后剩下、又不是审阅方一的角色里选：优先接口另一端或该领域的负责人，比如后端改接口就找前端的 Claude；没有合适的就按 Claude → ChatGPT → DeepSeek → Grok 顺延。都被排除时由 Owner 指定。所以 Claude 写的单由 Gemini 和 ChatGPT 审，ChatGPT 写的单由 Gemini 和 Claude 审。两位都看整个 PR，各看各的，写完结论再看对方的。怎样叫到他们见 [6.5](#65-怎样叫到审阅方)。
+3. **审阅位**：先排除所有在这个 PR 里提交过代码的角色，包括原作者和接手过的 DeepSeek。审阅方一对所有改动每次都要，按 Gemini → DeepSeek → Claude → ChatGPT 的顺序，取第一个没被排除、又已经接入的（谁接入了见 [6.5](#65-怎样叫到审阅方)）。审阅方二也每次都要，从排除后剩下、已经接入、又不是审阅方一的角色里选：优先接口另一端或该领域的负责人，比如后端改接口就找前端的 Claude；没有合适的就按 Claude → ChatGPT → DeepSeek → Grok 顺延。都被排除时由 Owner 指定。所以现在 Claude 写的单由 Gemini 和 ChatGPT 审，ChatGPT 写的单由 Gemini 和 Claude 审，Gemini 写的单由 Claude 和 ChatGPT 审。两位都看整个 PR，各看各的，写完结论再看对方的。
 4. 任何人都不审自己写过代码的 PR。DeepSeek 接手写过的单也算。
 5. **审阅结论**写成 PR 评论，第一行固定为 `审阅结论：批准` 或 `审阅结论：需修改（CR）`，末尾署名角色、后缀和审阅位，例如 `— Gemini（-neon），审阅方一`。现在所有 PR 都由同一个 GitHub 账号开，没法点 Approve，所以以这条评论为准。评审原文较长时可以存进 `docs/04-reviews/`，评论里放链接。Codex 在 GitHub 上的自动审阅没有这个格式，怎么算批准见 6.5。
 6. **都批准了？否：带 CR**：任何一位审阅方给出“需修改（CR）”，作者按 CR 改，改完发回复查。复查发给提出 CR 的审阅方；高风险单里，改动碰到另一位审阅方看过的部分时，也一并发回。直到每个审阅位最新的一条结论都是“批准”。
