@@ -12,6 +12,8 @@ private actor PlayedAgent: AgentConnector {
     var sendResult = SendResult.queued(item: "q1")
     var withdrawResult = WithdrawResult.withdrawn
     var isInQueue = true
+    /// Before anything is sent.
+    var waiting = QueueAnswer.missing
     /// One per look, the last one for ever.
     var turns: [LastTurn] = [.turn(id: "old", .completed)]
     private(set) var calls: [String] = []
@@ -20,6 +22,7 @@ private actor PlayedAgent: AgentConnector {
 
     func set(quota: QuotaAnswer) { quotaAnswer = quota }
     func set(send: SendResult, isInQueue: Bool = true) { (sendResult, self.isInQueue) = (send, isInQueue) }
+    func set(waiting: QueueAnswer) { self.waiting = waiting }
     func set(withdraw: WithdrawResult) { withdrawResult = withdraw }
     func set(turns: [LastTurn]) { self.turns = turns }
 
@@ -32,7 +35,10 @@ private actor PlayedAgent: AgentConnector {
         return sendResult
     }
 
-    func findQueued(in _: String) async -> QueueAnswer { isInQueue ? .found(item: "q1") : .missing }
+    func findQueued(in _: String) async -> QueueAnswer {
+        guard calls.contains(where: { $0.hasPrefix("send") }) else { return waiting }
+        return isInQueue ? .found(item: "q1") : .missing
+    }
 
     func withdraw(_ item: String?, from conversation: String) async -> WithdrawResult {
         calls.append("withdraw \(conversation) \(item ?? "?")")
@@ -80,6 +86,17 @@ struct ConnectionTestTests {
         #expect(await agent.calls == ["send c1 hello"])
     }
 
+    @Test("A message from an earlier test still waits: that one will do")
+    func alreadyWaiting() async {
+        await agent.set(waiting: .found(item: "q0"))
+        await agent.set(turns: [.turn(id: "old", .completed), .turn(id: "new", .completed)])
+        guard case .passed = await run().last else { Issue.record("did not pass"); return }
+        #expect(await agent.calls.isEmpty)
+        await agent.set(turns: [.turn(id: "old", .completed)])
+        #expect(await run().last == .stuck(at: .start, .notStarted(isTakenBack: true)))
+        #expect(await agent.calls == ["wake quietly", "wake", "withdraw c1 q0"])
+    }
+
     @Test("Nothing is sent when it cannot work anyway")
     func refusesEarly() async {
         let later = Date(timeIntervalSince1970: 1_900_000_000)
@@ -92,21 +109,37 @@ struct ConnectionTestTests {
         #expect(await run().last == .stuck(at: .send, .busy))
         await agent.set(turns: [.unreadable("x")])
         #expect(await run().last == .stuck(at: .send, .conversationUnreadable))
+        await agent.set(turns: [.turn(id: "old", .completed)])
+        await agent.set(waiting: .unreadable("x"))
+        #expect(await run().last == .stuck(at: .send, .conversationUnreadable))
         #expect(await agent.calls.isEmpty)
     }
 
-    @Test("A command that failed may have sent it all the same")
-    func failedCommand() async {
+    @Test("A command that failed may have sent it all the same", arguments: [
+        // Not in the queue, and nothing new in the conversation, twice.
+        (.gone, [.turn(id: "old", .completed)], .stuck(at: .send, .notSent)),
+        // Nobody can tell, so do not say that nothing was sent.
+        (.gone, [.turn(id: "old", .completed), .unreadable("x")], .stuck(at: .send, .notStarted(isTakenBack: false))),
+        (.gone, [.turn(id: "old", .completed), .turn(id: "old", .completed), .unreadable("x")], .stuck(at: .send, .notStarted(isTakenBack: false))),
+        (.failed("no answer"), [.turn(id: "old", .completed)], .stuck(at: .send, .notStarted(isTakenBack: false))),
+        // It turned up while taking it back.
+        (.withdrawn, [.turn(id: "old", .completed)], .stuck(at: .send, .notStarted(isTakenBack: true))),
+        // Taken already.
+        (.gone, [.turn(id: "old", .completed), .turn(id: "old", .completed), .turn(id: "new", .failed)], .stuck(at: .answer, .failed)),
+    ] as [(WithdrawResult, [LastTurn], ConnectionTest.Progress)])
+    func failedCommand(withdraw: WithdrawResult, turns: [LastTurn], expected: ConnectionTest.Progress) async {
+        await agent.set(send: .failed("exit 101"), isInQueue: false)
+        await agent.set(withdraw: withdraw)
+        await agent.set(turns: turns)
+        #expect(await run().last == expected)
+        #expect(await agent.calls == ["send c1 hello", "withdraw c1 ?"])
+    }
+
+    @Test("A command that never ran, and one that was cut short but got through")
+    func otherCommands() async {
         await agent.set(send: .notStarted("x"))
         #expect(await run().last == .stuck(at: .send, .notSent))
-        await agent.set(send: .failed("exit 101"), isInQueue: false)
-        #expect(await run().last == .stuck(at: .send, .notSent))
-        #expect(await agent.calls.last == "withdraw c1 ?")
-        // Nobody can tell, so do not say that nothing was sent.
-        await agent.set(withdraw: .failed("no answer"))
-        #expect(await run().last == .stuck(at: .send, .notStarted(isTakenBack: false)))
-        await agent.set(withdraw: .gone)
-        await agent.set(send: .unclear("cut short"), isInQueue: true)
+        await agent.set(send: .unclear("cut short"))
         await agent.set(turns: [.turn(id: "old", .completed), .turn(id: "new", .completed)])
         guard case .passed = await run().last else { Issue.record("did not pass"); return }
     }

@@ -92,8 +92,8 @@
 
 | 编号 | 用例 |
 | --- | --- |
-| T1 | 从头走到尾；额度用完、问不到、对话在忙、读不了，都不发 |
-| T2 | 命令报错但是已经发出去，照样往下等；没发出去，说清楚 |
+| T1 | 从头走到尾；额度用完、问不到、对话在忙、读不了，都不发；上次测试的消息还在排队，就接着等它，不再发 |
+| T2 | 命令报错但是已经发出去，照样往下等；没发出去，说清楚；看不清有没有发出去，就说可能还会执行 |
 | T3 | 没人接手：先后用两种链接打开，3 分钟以内撤回来；撤不回来说明白；最后一刻被接走也算 |
 | T4 | 中途取消就撤回 |
 | G1 | 日志满了换一份；写不了也不影响别的 |
@@ -131,4 +131,4 @@
 | 6 | `Tests/RefillPanelTests/`（P1 到 P5）、`Tests/CodexAgentTests/CodexFinderTests.swift`（F1）；GitHub 的 Mac 打开 App 截图 | 全部 178 个测试通过。菜单栏图标、浅色和深色的面板、中英文、暂停和空列表都看过图。点对话名打开 Codex、系统通知要在 Owner 的 Mac 上确认 |
 | 7 | `AgentHealthTests`、`OtherToolsTests`、`AgentContentTests`、`PanelContentTests`；GitHub 的 Mac 上放一个旧脚本的登录启动文件，再真的打开 App | 全部 195 个测试通过。首次设置和设置页的中英文、深浅色都看过图。在 Owner 的 Mac 上认出旧脚本，要最后确认 |
 | 8 | `EngineTests`（E16、E20）、`RunnerTests`、`QuitQuestionTests`；`tools/codex-lab/on_mac.py` 在 GitHub 的 Mac 上跑 | 全部 205 个测试通过，随机测试跑过 4000 个世界。`on_mac.py` 查出 Mac 上启动命令时环境变量一个也没带过去，Codex 找不到登录信息，已改 |
-| 9 | `SelfCheckTests`（F2、F3）、`LogReaderTests`（L12）、`ConnectionTestTests`（T1 到 T4）、`EventLogTests`（G1、G2）、`TestContentTests`（P9）；端到端 `check` 和 `test` | 全部 231 个测试通过。真的 Codex 0.180.0 通过自检，测试按钮的消息 11 秒收到回复，Codex 没开着时撤了回来 |
+| 9 | `SelfCheckTests`（F2、F3）、`LogReaderTests`（L12）、`ConnectionTestTests`（T1 到 T4）、`EventLogTests`（G1、G2）、`TestContentTests`（P9）；端到端 `check` 和 `test` | 全部 233 个测试通过。真的 Codex 0.180.0 通过自检，测试按钮的消息 11 秒收到回复，Codex 没开着时撤了回来 |

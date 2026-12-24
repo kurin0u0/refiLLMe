@@ -67,17 +67,22 @@ public struct ConnectionTest: Sendable {
         case .unreadable: return report(.stuck(at: .send, .conversationUnreadable))
         }
         var item: String?
-        switch await agent.send(message, to: conversation, ifWanted: isWanted) {
-        case .queued(let found): item = found
-        case .notStarted: return report(.stuck(at: .send, await isWanted() ? .notSent : .cancelled))
-        case .failed, .unclear:
-            // It can be in the queue all the same, or even have been taken already.
-            item = await agent.findQueued(in: conversation).item
-            if item == nil {
-                if case .failed = await agent.withdraw(nil, from: conversation) {
-                    return report(.stuck(at: .send, .notStarted(isTakenBack: false)))
+        switch await agent.findQueued(in: conversation) {
+        case .found(let waiting):
+            // From an earlier test that could not take it back. One is enough.
+            item = waiting
+        case .unreadable:
+            return report(.stuck(at: .send, .conversationUnreadable))
+        case .missing:
+            switch await agent.send(message, to: conversation, ifWanted: isWanted) {
+            case .queued(let found): item = found
+            case .notStarted: return report(.stuck(at: .send, await isWanted() ? .notSent : .cancelled))
+            case .failed, .unclear:
+                // It can be in the queue all the same, or even have been taken already.
+                item = await agent.findQueued(in: conversation).item
+                if item == nil, let trouble = await lost(in: conversation, after: earlier, agent) {
+                    return report(.stuck(at: .send, trouble))
                 }
-                guard await newTurn(in: conversation, after: earlier, agent) != nil else { return report(.stuck(at: .send, .notSent)) }
             }
         }
 
@@ -86,7 +91,7 @@ public struct ConnectionTest: Sendable {
         var wakes = 0
         var turn: (id: String, state: LastTurn.State)?
         while turn == nil {
-            turn = await newTurn(in: conversation, after: earlier, agent)
+            turn = await look(in: conversation, after: earlier, agent).turn
             if turn != nil { break }
             let isWanted = await isWanted()
             guard isWanted, now() < began + limit - reserve else {
@@ -95,7 +100,7 @@ public struct ConnectionTest: Sendable {
                 case .failed: return report(.stuck(at: .start, .notStarted(isTakenBack: false)))
                 case .gone:
                     // Taken in this very moment.
-                    turn = await newTurn(in: conversation, after: earlier, agent)
+                    turn = await look(in: conversation, after: earlier, agent).turn
                     if turn == nil { return report(.stuck(at: .start, .notStarted(isTakenBack: false))) }
                 }
                 break
@@ -124,9 +129,40 @@ public struct ConnectionTest: Sendable {
         }
     }
 
-    private func newTurn(in conversation: String, after earlier: String?, _ agent: any AgentConnector) async -> (id: String, state: LastTurn.State)? {
-        guard case .turn(let id, let state) = await agent.lastTurn(of: conversation), id != earlier else { return nil }
-        return (id, state)
+    private enum Look {
+        case turn(id: String, state: LastTurn.State)
+        case nothingNew
+        case unreadable
+
+        var turn: (id: String, state: LastTurn.State)? {
+            if case .turn(let id, let state) = self { (id, state) } else { nil }
+        }
+    }
+
+    private func look(in conversation: String, after earlier: String?, _ agent: any AgentConnector) async -> Look {
+        switch await agent.lastTurn(of: conversation) {
+        case .turn(let id, let state) where id != earlier: .turn(id: id, state: state)
+        case .turn, .none: .nothingNew
+        case .unreadable: .unreadable
+        }
+    }
+
+    /// Sending failed and the message is not in the queue. Nil when it runs already.
+    private func lost(in conversation: String, after earlier: String?, _ agent: any AgentConnector) async -> Trouble? {
+        switch await agent.withdraw(nil, from: conversation) {
+        case .withdrawn: return .notStarted(isTakenBack: true)
+        case .failed: return .notStarted(isTakenBack: false)
+        case .gone: break
+        }
+        // It may have been taken a moment ago, so look twice before saying that nothing was sent.
+        for attempt in 1...2 {
+            switch await look(in: conversation, after: earlier, agent) {
+            case .turn: return nil
+            case .unreadable: return .notStarted(isTakenBack: false)
+            case .nothingNew: if attempt == 1 { try? await Task.sleep(for: interval) }
+            }
+        }
+        return .notSent
     }
 }
 
