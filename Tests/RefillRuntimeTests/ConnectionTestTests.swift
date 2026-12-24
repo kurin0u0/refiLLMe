@@ -294,6 +294,17 @@ struct ConnectionTestTests {
         #expect("\(ConnectionTest.Progress.stuck(at: .start, .notStarted(isTakenBack: true)))" == "stuck at start: notStarted(isTakenBack: true)")
     }
 
+    @Test("Cancelled before anything is sent: no note is made either, or quitting would warn about a message that never was")
+    func cancelledEarly() async {
+        var test = ConnectionTest()
+        test.now = { [notes] in notes.now() }
+        let end = await test.run(
+            "hello", in: "c1", through: agent, isWanted: { false }, writeDown: { Issue.record("wrote a note"); return true }
+        ) { _ in }
+        #expect(end == .stuck(at: .send, .cancelled))
+        #expect(await agent.calls.isEmpty)
+    }
+
     @Test("Cancelled: taken back while it is still in the queue")
     func cancelled() async {
         let notes = notes

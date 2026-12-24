@@ -119,6 +119,7 @@ public struct ConnectionTest: Sendable {
         var item = queued.item
         if item == nil {
             guard await isSettled() else { return .stuck(at: .send, .unsettled) }
+            guard await isWanted() else { return .stuck(at: .send, .cancelled) }
             guard now() < lastSend else { return .stuck(at: .send, .tooSlow) }
         }
         guard await writeDown() else { return .stuck(at: .send, .notSaved) }
