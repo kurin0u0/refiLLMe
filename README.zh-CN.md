@@ -63,4 +63,6 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩�
 
 ## 许可证
 
-[MIT](LICENSE)。refiLLMe 是独立项目，和 OpenAI、Google 没有关系，也没有得到它们的认可。产品名和商标归各自的所有者。
+代码用 [MIT](LICENSE) 许可证。角色图不是：大小姐和猫的形象来自 [ZipZipPipe](https://space.bilibili.com/4168597)，要署名，不可商用。详细见[图片的许可](Resources/Characters/LICENSE.md)。
+
+refiLLMe 是独立项目，和 OpenAI、Google 没有关系，也没有得到它们的认可。产品名和商标归各自的所有者。

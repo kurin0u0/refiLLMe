@@ -63,4 +63,6 @@ Say it out loud: *refill me*. The quota is your cup, the reset is the refill, an
 
 ## License
 
-[MIT](LICENSE). refiLLMe is an independent project, not affiliated with or endorsed by OpenAI or Google. Product names and trademarks belong to their owners.
+The code is under the [MIT License](LICENSE). The characters are not: the hostess and the cat are by [ZipZipPipe](https://space.bilibili.com/4168597), who asks to be named and does not allow commercial use. [More about the pictures](Resources/Characters/LICENSE.md).
+
+refiLLMe is an independent project, not affiliated with or endorsed by OpenAI or Google. Product names and trademarks belong to their owners.
