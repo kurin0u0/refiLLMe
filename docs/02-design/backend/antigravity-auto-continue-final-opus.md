@@ -106,7 +106,7 @@ Antigravity 更新以后，自检只看帮助和文件，不发消息，不花�
 | --- | --- | --- |
 | 1. App 和插件怎么传话 | Opus：文件 | Neon 用本机端口（Unix socket）。hook 报告中断时 App 可能没开着，端口没人听，还得再写一份文件。只用文件少一套东西，两边中途退出以后也看得出做到哪一步。Neon 说的「每个请求一个不重复的编号」「只有本人能读写」采纳了 |
 | 2. 报错里没写时间 | 两份都改了 | 两份都写「读不出来按 5 小时算」。查到一时太忙的报错也带 quota 这个词，所以改成先认准是额度用完，再估时间 |
-| 3. 发之前查额度 | Opus：这次不查 | Neon 要先运行 `agy usage --json`。它说的问题是真的：周额度也用完时不该发。但这条命令要另装命令行版、另外登录，只装桌面版的 Mac 上没有，登录的还可能是另一个账号；返回的字段官网也没写。Neon 后来补充说，同意不能当必需的前提。所以改用第 4 节第 5 条，把白发压到一组一条。以后可以给装了命令行版的人多加一层确认 |
+| 3. 发之前查额度 | Opus：这次不查 | Neon 要先运行 `agy usage --json`。它说的问题是真的：周额度也用完时不该发。登录倒不是问题，官方写明[本机的几个客户端共用登录](https://antigravity.google/docs/install/)。但只装桌面版的 Mac 上没有这条命令，要多装一个命令行版；返回的字段官网没写；[官方论坛 11 月 23 日的答复](https://discuss.ai.google.dev/t/policy-clarification-using-agy-p-usage-output-format-json-for-a-personal-local-dashboard-google-ai-pro/203369)说个人套餐不支持让别的程序去调它，条款改写以后没有新的说法。Neon 后来补充说，同意不能当必需的前提。所以改用第 4 节第 5 条，把白发压到一组一条。以后可以给本来就装了命令行版的人多加一层确认 |
 | 4. 没见过的模型名 | Opus：单独算一组 | Neon 只提醒。新模型出得很勤，只提醒等于每出一个就停用一次；单独算一组，最坏是多试一条 |
 | 5. 自己加的权限规则 | Neon：放开所有命令的也算完全访问 | Opus 只看 `permission_preset`，会漏掉这一种 |
 | 6. 后台打开 Antigravity | Neon：只开一次，超时就提醒 | Opus 没写超时。Neon 建议 20 秒，这里放宽到 60 秒，因为刚打开时可能在更新或者登录 |
@@ -164,6 +164,6 @@ Owner 拍板以后，在第 2 张单里一起改：
 | Google 改主意，不允许这样用 | 只用官方写明的扩展方式，不读凭证，不调内部接口。首次开启时把第 1 节那段话告诉用户 |
 | 桌面版额度用完时不触发 `Stop` | 第 8 节的后备做法 |
 | 到点了额度其实没恢复，[有人遇到过重置时间一直不走](https://discuss.ai.google.dev/t/persistent-429-resource-exhausted-for-5-days-despite-5-hour-quota-timer-resetting/182743) | 连续 3 次就停下，通知用户 |
-| 用户开着「用完额度就扣 AI Credits」 | 这是用户在 Antigravity 里自己设的，App 不改。没到重置时间，App 不会自己发 |
+| 用户开着「用完额度就扣 AI Credits」 | 这个开关是用户在 Antigravity 里自己设的，App 不改。开着的时候，额度用完会[直接改扣 Credits](https://antigravity.google/docs/plans/)，对话不会停，也就轮不到我们。只剩一种情况：停下以后才打开它，周额度又正好用完，我们发的那一条会扣 Credits。摸底时看这个开关能不能读到，读得到就改成只提醒，读不到就写进首次设置的说明 |
 | 正在跑 `/goal` 的对话，编辑器版[有人遇到过](https://discuss.ai.google.dev/t/unbounded-infinite-loop-in-goal-stop-hook-upon-quota-exhaustion-429/183956)用完额度还不停地重试 | 不会真正停下，也就不归我们管。摸底时试一次，写进说明 |
 | 没有签名的小程序被系统拦下 | 由已经打开过的 App 写到插件文件夹里，不带「从网上下载」的标记。第 8 张单在 GitHub 的 Mac 上确认 |
