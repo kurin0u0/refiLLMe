@@ -69,7 +69,7 @@
 | Q2 | 额度接口：恢复、5 小时用完、周用完、报错、没回答；重置时间刚过，服务器还没更新；几天前的中断不套用今天的额度 |
 | Q3 | 撤回：撤掉了、已经不在队列里、接口没了 |
 | Q4 | 对话有没有往前走：新回合、原来那个回合又在跑、被用户停下、查不到 |
-| O1 | 别的工具：从进程和登录启动文件都认得出来；只是打开文件看看、手动跑一次不算；进程列表查不出来，上次查到的都当作还在，从来没查到过就算不知道，不当成没有 |
+| O1 | 别的工具：从进程和登录启动文件都认得出来；只是打开文件看看、手动跑一次不算；进程列表查不出来就算不知道，上次没查到也一样，上次查到的照样列着；已知的那个用户说不要紧，也不当成没有别的 |
 | F1 | 找 Codex：桌面版的新旧两种位置；太旧、不回答、没装；桌面版更新以后重新问一次版本 |
 | F2 | 自检：每个问题分别变成不认识、缺字段、答非所问，都能发现；没登录、没有这个对话不算；没回答时沿用上一次的结果 |
 | F3 | 自检只做一次，桌面版更新或者日志换了版本、认不出是谁写的再做；没通过就不用，修好了自动恢复 |
@@ -132,5 +132,5 @@
 | 5 | `Tests/CodexAgentTests/ConnectorTests.swift`（Q1 到 Q3，用假的 `codex` 脚本）、`tools/codex-lab/`（X1 到 X8，用真的 Codex 0.180.0） | 21 个测试通过。端到端 15 种情况全部通过，每次中断最多一条消息；发送途中杀掉程序、命令报错但消息已经进队列，都没有重复。中断后不到 1 秒出现在列表里 |
 | 6 | `Tests/RefillPanelTests/`（P1 到 P5）、`Tests/CodexAgentTests/CodexFinderTests.swift`（F1）；GitHub 的 Mac 打开 App 截图 | 全部 178 个测试通过。菜单栏图标、浅色和深色的面板、中英文、暂停和空列表都看过图。点对话名打开 Codex、系统通知要在 Owner 的 Mac 上确认 |
 | 7 | `AgentHealthTests`、`OtherToolsTests`、`AgentContentTests`、`PanelContentTests`；GitHub 的 Mac 上放一个旧脚本的登录启动文件，再真的打开 App | 全部 195 个测试通过。首次设置和设置页的中英文、深浅色都看过图。在 Owner 的 Mac 上认出旧脚本，要最后确认 |
-| 8 | `EngineTests`（E9、E16、E20）、`RunnerTests`、`SleepWatchTests`、`OtherToolsTests`、`QuitQuestionTests`；`tools/codex-lab/on_mac.py` 在 GitHub 的 Mac 上跑 | 全部 219 个测试通过，随机测试跑过 4 万个世界，查出再发一条以后还按旧的编号去撤，已改。`on_mac.py` 查出 Mac 上启动命令时环境变量一个也没带过去，Codex 找不到登录信息，已改 |
-| 9 | `SelfCheckTests`（F2、F3）、`LogReaderTests`（L12）、`ConnectionTestTests`（T1 到 T4）、`RunnerTests` 和 `EngineTests`（T5）、`EventLogTests`（G1、G2）、`TestContentTests`（P9）；端到端 `check` 和 `test` | 全部 274 个测试通过，随机测试跑过 4 万个世界。真的 Codex 0.180.0 通过自检，测试按钮的消息 11 秒收到回复，Codex 没开着时撤了回来 |
+| 8 | `EngineTests`（E9、E16、E20）、`RunnerTests`、`SleepWatchTests`、`OtherToolsTests`、`QuitQuestionTests`；`tools/codex-lab/on_mac.py` 在 GitHub 的 Mac 上跑 | 全部 221 个测试通过，随机测试跑过 4 万个世界，查出再发一条以后还按旧的编号去撤，已改。`on_mac.py` 查出 Mac 上启动命令时环境变量一个也没带过去，Codex 找不到登录信息，已改 |
+| 9 | `SelfCheckTests`（F2、F3）、`LogReaderTests`（L12）、`ConnectionTestTests`（T1 到 T4）、`RunnerTests` 和 `EngineTests`（T5）、`EventLogTests`（G1、G2）、`TestContentTests`（P9）；端到端 `check` 和 `test` | 全部 276 个测试通过，随机测试跑过 4 万个世界。真的 Codex 0.180.0 通过自检，测试按钮的消息 11 秒收到回复，Codex 没开着时撤了回来 |

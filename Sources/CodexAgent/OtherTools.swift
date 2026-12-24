@@ -46,21 +46,26 @@ public struct OtherTools: Sendable {
         }.map(\.tool)
     }
 
-    /// Those on this Mac. Looks at the list of processes and the names of the login items, nothing else.
+    /// What came of one look.
+    struct Look: Equatable, Sendable {
+        /// Those known to be there.
+        var tools: [OtherTool]
+        /// False when the list of processes could not be read, so there may be more.
+        var isComplete = true
+    }
+
+    /// Looks at the list of processes and the names of the login items, nothing else.
     /// - Parameters:
     ///   - last: What was found the last time. Still counts when the list of processes cannot be read.
     ///   - processes: The command lines, or nil when nobody knows.
-    /// - Returns: Nil when nobody can tell.
     static func look(
-        home: String = NSHomeDirectory(), last: [OtherTool]? = nil, processes: () async -> [String]? = runningProcesses
-    ) async -> [OtherTool]? {
+        home: String = NSHomeDirectory(), last: [OtherTool] = [], processes: () async -> [String]? = runningProcesses
+    ) async -> Look {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: home + "/Library/LaunchAgents")) ?? []
         let loginItems = Set(files.filter { $0.hasSuffix(".plist") }.map { String($0.dropLast(".plist".count)) })
-        if let processes = await processes() { return found(processes: processes, loginItems: loginItems) }
-        // Two tools at work send twice, so not knowing is no reason to go ahead.
+        if let processes = await processes() { return Look(tools: found(processes: processes, loginItems: loginItems)) }
         let certain = found(processes: [], loginItems: loginItems)
-        guard let last else { return certain.isEmpty ? nil : certain }
-        return certain + last.filter { !certain.contains($0) }
+        return Look(tools: certain + last.filter { !certain.contains($0) }, isComplete: false)
     }
 
     private static func runningProcesses() async -> [String]? {

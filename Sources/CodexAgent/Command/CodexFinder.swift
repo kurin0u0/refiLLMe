@@ -17,9 +17,8 @@ public actor CodexFinder {
     private let clientVersion: String
     private let report: @Sendable (String) -> Void
     private var known: [String: (stamp: FileStamp, version: CodexVersion)] = [:]
-    /// Nil until it is known.
-    private var otherTools: [OtherTool]?
-    private let lookForOthers: @Sendable (_ last: [OtherTool]?) async -> [OtherTool]?
+    private var otherTools: [OtherTool] = []
+    private let lookForOthers: @Sendable (_ last: [OtherTool]) async -> OtherTools.Look
 
     /// What the self-check has found out about a command.
     private struct Trial {
@@ -44,7 +43,7 @@ public actor CodexFinder {
     init(
         clientVersion: String, home: CodexHome, apps: @escaping @Sendable () async -> [String],
         report: @escaping @Sendable (String) -> Void = { _ in },
-        lookForOthers: @escaping @Sendable (_ last: [OtherTool]?) async -> [OtherTool]?
+        lookForOthers: @escaping @Sendable (_ last: [OtherTool]) async -> OtherTools.Look
     ) {
         self.clientVersion = clientVersion
         self.home = home
@@ -73,9 +72,11 @@ public actor CodexFinder {
         case .unusable: .incompatible
         case .missing: .missing
         }
-        otherTools = await lookForOthers(otherTools)
-        if otherTools == nil, case .ready = status { return AgentHealth(.unchecked) }
-        return AgentHealth(status, otherTools: otherTools ?? [])
+        let look = await lookForOthers(otherTools)
+        otherTools = look.tools
+        // Two tools at work send twice. That there was none the last time says nothing about now.
+        if !look.isComplete, case .ready = status { return AgentHealth(.unchecked, otherTools: otherTools) }
+        return AgentHealth(status, otherTools: otherTools)
     }
 
     /// Nil as well when it no longer works the way we know. After an update that is found out first.

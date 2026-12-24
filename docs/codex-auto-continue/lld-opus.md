@@ -122,7 +122,7 @@
 
 Codex 说不认识这个问题、缺字段，算变了。说没登录、没有这个对话，说明它听得懂，不算。没回答说明不了什么，按上一次的结果算，下次再试。没通过之前，每次查的时候都重新试，通过了自动恢复。
 
-**别的自动继续工具**：看进程列表的命令行和 `~/Library/LaunchAgents` 里的文件名，别的都不看。认得的有早先的脚本 `codex_auto_resume.py`、Codex Reset、Codex Resumer、Codex Limit Companion、unsnooze、agent-auto-resume。AI Auto Resume 只续用户亲手排的对话，不算。进程列表查不出来，或者太长被截断，就再查一次；还是不行，上次查到的那些都当作还在，从来没查到过就算不知道。
+**别的自动继续工具**：看进程列表的命令行和 `~/Library/LaunchAgents` 里的文件名，别的都不看。认得的有早先的脚本 `codex_auto_resume.py`、Codex Reset、Codex Resumer、Codex Limit Companion、unsnooze、agent-auto-resume。AI Auto Resume 只续用户亲手排的对话，不算。进程列表查不出来，或者太长被截断，就再查一次；还是不行就算不知道，上次没查到也不当成现在没有，上次查到的照样列着。
 
 | 查到什么 | 发不发 | 用户能做什么 |
 | --- | --- | --- |
