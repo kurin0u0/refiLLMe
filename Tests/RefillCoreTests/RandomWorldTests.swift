@@ -65,6 +65,10 @@ private struct World {
     var askedByUser: Set<StopID> = []
     /// The conversation the connection test is busy with, and its message.
     var test: (key: String, item: String)?
+    /// The turns its messages have started.
+    var testTurns: Set<String> = []
+    /// Which stop a look into the queue was for.
+    var looks: [Int: StopID] = [:]
     /// When each stop was last looked up for new turns.
     var checkedAt: [StopID: Date] = [:]
     var quotaIsBackAt = Bench.start
@@ -233,6 +237,13 @@ private struct World {
             if let index = pending.indices.filter({ pending[$0].at <= now }).min(by: { pending[$0].at < pending[$1].at }) {
                 switch pending.remove(at: index).what {
                 case .event(.test(_, let key, .ends)): endTest(key)
+                case .event(.answer(let number, .looked(.unreadable(let reason)))):
+                    let record = looks[number].flatMap { engine.record($0) }
+                    feed(.answer(number, .looked(.unreadable(reason))))
+                    // A turn that a queued message has started is then taken for ours. When it was the user's, ours is
+                    // out of sight: it runs once more, but nothing is sent again for it.
+                    if let record, record.phase == .looking, record.newTurn?.starter == .queue,
+                       engine.record(record.id)?.outcome == .continued { loseSight(of: record.stop.conversation) }
                 case .event(let event): feed(event)
                 case .command(let id, let key, let number): run(id, key, number)
                 case .message(let item, let id, let key): enter(item, id, key)
@@ -291,7 +302,9 @@ private struct World {
             guard let conversation = conversations[key], conversation.isLoaded, !conversation.queue.isEmpty else { continue }
             let message = conversations[key]!.queue.removeFirst()
             if let stop = message.stop { ran[stop, default: 0] += 1 }
-            startTurn(key, NewTurn(id: name("q"), startedAt: now, starter: chance(80) ? .queue : .unknown))
+            let turn = NewTurn(id: name("q"), startedAt: now, starter: chance(80) ? .queue : .unknown)
+            if message.item.hasPrefix("test") { testTurns.insert(turn.id) }
+            startTurn(key, turn)
         }
     }
 
@@ -306,6 +319,12 @@ private struct World {
                 let answer = now >= quotaIsBackAt ? QuotaAnswer.available : .exhausted(.fiveHour, resetsAt: quotaIsBackAt)
                 later(.answer(number, .quota(answer)), within: 2)
             case .movedOn:
+                // Like the runner: what a test has left goes first.
+                if engine.state.tests[key] != nil {
+                    let isThere = conversations[key]?.queue.contains { $0.item.hasPrefix("test") } == true
+                    if !isBroken { clearTest(key) }
+                    if isBroken || !isThere { return later(.answer(number, .movedOn(.unreadable("test"))), within: 40) }
+                }
                 checkedAt[id] = now
                 if isBroken { if chance(50) { later(.answer(number, .movedOn(.unreadable("x"))), within: 40) }; return }
                 let turn = conversations[key]?.lastTurn
@@ -322,13 +341,8 @@ private struct World {
                 checkAllowed(id, key)
                 pending.append((now + (chance(20) ? Double.random(in: 0...15, using: &random) : 0.2), .command(id, key, number)))
             case .look:
-                if isBroken {
-                    later(.answer(number, .looked(.unreadable("x"))), within: 5)
-                    // Then a turn that a queued message started is taken for ours. When it was the user's, ours is
-                    // out of sight: it runs once more, but nothing is sent again for it.
-                    if conversations[key]?.lastTurn?.starter == .queue { loseSight(of: key) }
-                    return
-                }
+                looks[number] = id
+                if isBroken { return later(.answer(number, .looked(.unreadable("x"))), within: 5) }
                 let item = conversations[key]?.ours.first
                 later(.answer(number, .looked(item.map { .found(item: $0) } ?? .missing)), within: 1)
             case .withdraw(let item):
@@ -357,16 +371,14 @@ private struct World {
         if conversations[key]?.queue.contains(where: { $0.item.hasPrefix("test") }) == true {
             problems.append("\(id.turn) queued next to a test message")
         }
+        if let last = conversations[key]?.lastTurn?.id, last != id.turn, testTurns.contains(last) {
+            problems.append("\(id.turn) queued although a test message has run")
+        }
         conversations[key]?.queue.append((item, id))
         entered[id, default: 0] += 1
     }
 
     mutating func run(_ id: StopID, _ key: String, _ number: Int) {
-        // Like the runner: what a test has left behind goes first.
-        if engine.state.tests[key] != nil {
-            guard isCalm || chance(80) else { return later(.answer(number, .sent(.notStarted("test"))), within: 5) }
-            clearTest(key)
-        }
         guard engine.isWanted(number) else { return later(.answer(number, .sent(.notStarted("not wanted"))), within: 0) }
         let item = name("m")
         /// The message goes out at some moment before the answer, or not at all.

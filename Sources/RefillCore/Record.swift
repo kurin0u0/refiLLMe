@@ -128,6 +128,17 @@ public struct Record: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// Everything that has to survive a restart. Saved in `state.json`.
+/// A message of the connection test.
+public struct TestMessage: Codable, Equatable, Sendable {
+    public var agent: Agent
+    public var sentAt: Date
+
+    public init(agent: Agent, sentAt: Date) {
+        self.agent = agent
+        self.sentAt = sentAt
+    }
+}
+
 public struct State: Codable, Equatable, Sendable {
     public var version = 1
     public var isPaused = false
@@ -135,8 +146,8 @@ public struct State: Codable, Equatable, Sendable {
     public var records: [Record] = []
     /// By conversation.
     public var chains: [String: Chain] = [:]
-    /// When the connection test last sent something to a conversation, as long as that may still be in the queue.
-    public var tests: [String: Date] = [:]
+    /// What the connection test has sent and may still be in the queue. By conversation.
+    public var tests: [String: TestMessage] = [:]
 
     public init() {}
 

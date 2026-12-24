@@ -469,6 +469,24 @@ private let t2 = StopID.turn("t2")
         #expect(bench.notices.last == .needsAttention(.mayStillRun))
     }
 
+    @Test("E11: the number of the first message is not used to take back a second one")
+    func numberOfEarlierMessage() {
+        var bench = queued()
+        bench.on(.setPaused(true))
+        bench.on(.withdrawn(t1, .failed("no such method")))
+        bench.on(.setPaused(false))
+        bench.on(.continueNow(t1))
+        bench.on(.looked(t1, .missing))
+        bench.on(.quota(.codex, .available))
+        bench.on(.movedOn(t1, .no))
+        #expect(bench.sends(t1) == 2)
+        bench.on(.sent(t1, .unclear("cut short")))
+        bench.wait(30)
+        bench.on(.looked(t1, .unreadable("no answer")))
+        #expect(bench.reason(t1) == .unclear)
+        #expect(bench.on(.skip(t1)) == [.withdraw(t1, conversation: "c1", item: nil)])
+    }
+
     @Test("E11: once told that it may still run, the user is not told again and can put it aside")
     func dismissed() {
         var bench = queued()
@@ -1242,8 +1260,18 @@ private let t2 = StopID.turn("t2")
         #expect(bench.on(.setPaused(false)) == [])
         #expect(bench.engine.nextDue() == sentAt + 180)
         #expect(bench.wait(150) == [.askQuota(.codex)])
-        #expect(bench.engine.state.tests == ["c1": sentAt])
+        #expect(bench.engine.state.tests == ["c1": TestMessage(agent: .codex, sentAt: sentAt)])
         bench.on(.test(.codex, conversation: "c1", .isGone))
+        #expect(bench.engine.state.tests.isEmpty)
+    }
+
+    @Test("What nobody could take back is forgotten some day, like everything else")
+    func forgets() {
+        var bench = Bench()
+        bench.on(.test(.codex, conversation: "c1", .sends))
+        bench.wait(29 * 86400)
+        #expect(bench.engine.state.tests.count == 1)
+        bench.wait(2 * 86400)
         #expect(bench.engine.state.tests.isEmpty)
     }
 

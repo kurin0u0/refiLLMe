@@ -142,11 +142,8 @@ final class AppModel {
 
     /// Says what would be left behind. Nothing continues any more, unless the user stays after all: `.setQuitting(false)`.
     func prepareToQuit(within limit: Duration) async -> Runner.Leftover? {
-        let deadline = ContinuousClock.now + limit
         test?.cancel()
-        let leftover = await runner?.prepareToQuit(within: limit)
-        while test?.isRunning == true, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
-        return leftover ?? (test?.mayStillRun == true ? .message : nil)
+        return await runner?.prepareToQuit(within: limit)
     }
 
     // MARK: - When something seems wrong

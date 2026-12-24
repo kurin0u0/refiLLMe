@@ -24,7 +24,11 @@ final class AppWindow: NSObject, NSWindowDelegate {
     var isVisible: Bool { window.isVisible }
 
     func show() {
-        if !window.isVisible { window.center() }
+        if !window.isVisible {
+            // Without this it does not know its size yet, and only its corner would be in the middle.
+            window.layoutIfNeeded()
+            window.center()
+        }
         // refiLLMe is never in front by itself, because it only lives in the menu bar.
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)

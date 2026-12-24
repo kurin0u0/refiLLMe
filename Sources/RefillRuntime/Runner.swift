@@ -62,6 +62,8 @@ public actor Runner {
     private var timer: Task<Void, Never>?
     private var listeners: [Task<Void, Never>] = []
     private var lastSnapshot: Snapshot?
+    /// Conversations a test is at work in, or where what it has left is being taken back.
+    private var tested: Set<String> = []
     /// What is on disk.
     private var savedState: State
     private var savedSettings: Settings
@@ -154,11 +156,18 @@ public actor Runner {
     /// Takes back what is still queued. Anything left over is for the user to know; `.setQuitting(false)` if they stay.
     public func prepareToQuit(within limit: Duration) async -> Leftover? {
         handle(.setQuitting(true))
+        // A test at work does that by itself. What an earlier one could not take back gets another try.
+        for conversation in engine.state.tests.keys where tested.insert(conversation).inserted {
+            Task {
+                _ = await whyTestRemains(in: conversation)
+                tested.remove(conversation)
+            }
+        }
         let deadline = ContinuousClock.now + limit
-        while !engine.isSettled, ContinuousClock.now < deadline {
+        while !engine.isSettled || !tested.isEmpty, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        let isMessageLeft = !engine.isSettled || engine.state.records.contains {
+        let isMessageLeft = !engine.isSettled || !engine.state.tests.isEmpty || engine.state.records.contains {
             $0.isPending && ($0.phase == .queued || ($0.phase == .attention && $0.reason == .mayStillRun))
         }
         return isMessageLeft ? .message : isSaved ? nil : .unsavedList
@@ -171,7 +180,10 @@ public actor Runner {
         isWanted: @escaping @Sendable () async -> Bool = { true }, report: @escaping @Sendable (ConnectionTest.Progress) -> Void
     ) async {
         guard let connector = connectors[agent] else { return }
-        guard engine.state.isFree(conversation, of: agent) else { return report(.stuck(at: .quota, .inList)) }
+        guard engine.state.isFree(conversation, of: agent), tested.insert(conversation).inserted else {
+            return report(.stuck(at: .quota, .inList))
+        }
+        defer { tested.remove(conversation) }
         handle(.test(agent, conversation: conversation, .begins))
         let end = await test.run(message, in: conversation, through: connector, isWanted: isWanted, writeDown: {
             await self.writeDownTest(in: conversation, of: agent)
@@ -185,12 +197,14 @@ public actor Runner {
         return isSaved
     }
 
-    /// What a test has left in the queue goes before a real message is sent, or both would run. Nil when nothing is left.
-    private func whyTestRemains(in conversation: String, of agent: Agent, _ connector: any AgentConnector) async -> String? {
-        guard engine.state.tests[conversation] != nil else { return nil }
-        if case .failed(let reason) = await connector.withdraw(nil, from: conversation) { return reason }
+    /// Takes back what a test has left in the queue. Nil when nothing of it can run any more.
+    private func whyTestRemains(in conversation: String) async -> String? {
+        guard let agent = engine.state.tests[conversation]?.agent, let connector = connectors[agent] else { return nil }
+        let result = await connector.withdraw(nil, from: conversation)
+        if case .failed(let reason) = result { return reason }
         handle(.test(agent, conversation: conversation, .isGone))
-        return nil
+        // The agent may have taken it just now, and then its turn is about to show up.
+        return result == .gone ? "the message of a test has left the queue" : nil
     }
 
     public func stop() {
@@ -219,18 +233,19 @@ public actor Runner {
             case .quota:
                 .quota(await connector.quota())
             case .movedOn(let since):
-                .movedOn(await connector.movedOn(question.conversation, from: question.stop.turn, since: since))
+                // What a test has left goes first, or it could still start a turn after the answer.
+                if let reason = await whyTestRemains(in: question.conversation) {
+                    .movedOn(.unreadable(reason))
+                } else {
+                    .movedOn(await connector.movedOn(question.conversation, from: question.stop.turn, since: since))
+                }
             case .send where !isSaved:
                 // Without a record on disk a crash could lead to a second message, so do not send at all.
                 .sent(.notStarted("the list could not be saved"))
             case .send:
-                if let reason = await whyTestRemains(in: question.conversation, of: question.stop.agent, connector) {
-                    .sent(.notStarted(reason))
-                } else {
-                    .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation) {
-                        await self.engine.isWanted(question.number)
-                    })
-                }
+                .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation) {
+                    await self.engine.isWanted(question.number)
+                })
             case .look:
                 .looked(await connector.findQueued(in: question.conversation))
             case .withdraw(let item):

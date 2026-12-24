@@ -13,6 +13,7 @@ private actor FakeAgent: AgentConnector {
     private var sendResult = SendResult.queued(item: "q1")
     private var withdrawResult = WithdrawResult.withdrawn
     private var newest = LastTurn.none
+    private var newTurn = MovedOnAnswer.no
     private var onSend: @Sendable () -> Void = {}
     private var beforeSending: @Sendable () async -> Void = {}
 
@@ -24,6 +25,7 @@ private actor FakeAgent: AgentConnector {
     func answer(sendWith result: SendResult) { sendResult = result }
     func answer(withdrawWith result: WithdrawResult) { withdrawResult = result }
     func answer(lastTurnWith turn: LastTurn) { newest = turn }
+    func answer(movedOnWith answer: MovedOnAnswer) { newTurn = answer }
     func whenSending(_ action: @escaping @Sendable () -> Void) { onSend = action }
     /// While looking for the command, for example.
     func whenPreparing(_ action: @escaping @Sendable () async -> Void) { beforeSending = action }
@@ -35,7 +37,7 @@ private actor FakeAgent: AgentConnector {
 
     func movedOn(_ conversation: String, from turn: String, since: Date) async -> MovedOnAnswer {
         calls.append("movedOn \(conversation) \(turn)")
-        return .no
+        return newTurn
     }
 
     func send(
@@ -322,22 +324,37 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(await wait { await agent.calls.contains("movedOn c1 t1") })
     }
 
-    @Test("9.1: the test is written down before its message goes out. What it could not take back goes first, also after a restart")
-    func leftFromTest() async throws {
+    /// Cancelled when its message is already out, and Codex does not answer when it should give it back.
+    private func leaveMessageOfTest(in runner: Runner) async {
+        await agent.answer(withdrawWith: .failed("no answer"))
+        let isWanted = Box(true)
+        await agent.whenSending { isWanted.value = false }
+        #expect(await Self.test(runner, isWanted: isWanted).last == .stuck(at: .start, .notStarted(isTakenBack: false)))
+    }
+
+    @Test("9.1: the test is written down before its message goes out")
+    func writesTestDown() async throws {
+        let runner = try runner()
+        await runner.start()
+        let (isOnDisk, store) = (Box(false), store)
+        await agent.whenSending { isOnDisk.value = (try? store.load(now: Date()).state.tests["c1"]?.agent) == .codex }
+        await agent.answer(lastTurnWith: .turn(id: "before", .completed))
+        async let progress = Self.test(runner)
+        #expect(await wait { await agent.calls.contains("send c1 hello") })
+        #expect(isOnDisk.value)
+        await agent.answer(lastTurnWith: .turn(id: "test", .completed))
+        guard case .passed = await progress.last else { Issue.record("did not pass"); return }
+        #expect(try store.load(now: Date()).state.tests.isEmpty)
+    }
+
+    @Test("9.1: what a test could not take back goes first, also after a restart", arguments: [WithdrawResult.withdrawn, .gone])
+    func leftFromTest(result: WithdrawResult) async throws {
         var timing = Timing()
         timing.answerLimit = 2
-        let first = Runner(
-            contents: try store.load(now: Date()), store: store, connectors: [agent], hooks: .init(message: { _ in "go on" }), timing: timing
-        )
+        timing.askAgain = 0.1
+        let first = try runner()
         await first.start()
-        await agent.answer(withdrawWith: .failed("no answer"))
-        let (isWanted, isOnDisk, store) = (Box(true), Box(false), store)
-        await agent.whenSending {
-            isOnDisk.value = (try? store.load(now: Date()).state.tests["c1"]) != nil
-            isWanted.value = false
-        }
-        #expect(await Self.test(first, isWanted: isWanted).last == .stuck(at: .start, .notStarted(isTakenBack: false)))
-        #expect(isOnDisk.value)
+        await leaveMessageOfTest(in: first)
         await first.stop()
 
         let later = FakeAgent()
@@ -347,14 +364,62 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         )
         await second.start()
         await second.handle(.stopped(stop()))
-        #expect(await wait { await second.snapshot.state.records.first?.attempts == 1 })
-        #expect(await later.calls == ["quota", "movedOn c1 t1", "withdraw c1 ?"])
+        #expect(await wait { await second.snapshot.state.records.first?.failedAsks ?? 0 > 1 })
+        #expect(await Set(later.calls) == ["quota", "withdraw c1 ?"])
 
-        await later.answer(withdrawWith: .gone)
-        await second.handle(.continueNow(StopID(agent: .codex, turn: "t1")))
+        await later.answer(withdrawWith: result)
         #expect(await wait { await later.calls.last == "send c1 go on" })
-        #expect(await later.calls.dropLast().last == "withdraw c1 ?")
+        // Codex may have taken it a moment ago. Then its turn gets some time to show up.
+        let end = result == .gone ? ["withdraw c1 ?", "quota", "movedOn c1 t1", "send c1 go on"] : ["withdraw c1 ?", "movedOn c1 t1", "send c1 go on"]
+        #expect(await later.calls.suffix(end.count) == end)
         #expect(try store.load(now: Date()).state.tests.isEmpty)
+    }
+
+    @Test("9.1: nothing is sent when Codex takes the message of the test at the last moment")
+    func testRunsAfterAll() async throws {
+        var state = State()
+        state.tests = ["c1": TestMessage(agent: .codex, sentAt: Date() - 3600)]
+        try store.save(state)
+        var timing = Timing()
+        timing.askAgain = 0.1
+        let runner = Runner(
+            contents: try store.load(now: Date()), store: store, connectors: [agent], hooks: .init(message: { _ in "go on" }), timing: timing
+        )
+        await agent.answer(withdrawWith: .gone)
+        await agent.answer(movedOnWith: .yes(NewTurn(id: "test", startedAt: Date(), starter: .queue)))
+        await runner.start()
+        await runner.handle(.stopped(stop()))
+        #expect(await wait { await runner.snapshot.state.records.first?.outcome == .continuedByUser })
+        #expect(await agent.calls == ["quota", "withdraw c1 ?", "quota", "movedOn c1 t1"])
+    }
+
+    @Test("7.5: what a test has left is taken back before quitting, also after a restart")
+    func quitsAfterTest() async throws {
+        let first = try runner()
+        await first.start()
+        await leaveMessageOfTest(in: first)
+        #expect(await first.prepareToQuit(within: .seconds(5)) == .message)
+        await first.stop()
+
+        let second = try runner()
+        await second.start()
+        #expect(await second.prepareToQuit(within: .seconds(5)) == .message)
+        await agent.answer(withdrawWith: .gone)
+        #expect(await second.prepareToQuit(within: .seconds(5)) == nil)
+        #expect(try store.load(now: Date()).state.tests.isEmpty)
+    }
+
+    @Test("7.5: quitting waits for a test that takes its message back")
+    func quitsDuringTest() async throws {
+        let runner = try runner()
+        await runner.start()
+        let isWanted = Box(true)
+        async let progress = Self.test(runner, isWanted: isWanted)
+        #expect(await wait { await agent.calls.contains("send c1 hello") })
+        isWanted.value = false
+        #expect(await runner.prepareToQuit(within: .seconds(5)) == nil)
+        #expect(await agent.calls.count { $0.hasPrefix("withdraw") } == 1)
+        #expect(await progress.last == .stuck(at: .start, .cancelled))
     }
 
     @Test("Tells the interface only when something changed")

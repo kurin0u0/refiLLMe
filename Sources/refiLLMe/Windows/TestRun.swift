@@ -45,12 +45,4 @@ final class TestRun {
 
     /// Takes the message back if it still waits. Over once `isRunning` is false.
     func cancel() { isWanted = false }
-
-    /// The message is out, and may do something while refiLLMe is closed.
-    var mayStillRun: Bool {
-        switch progress {
-        case .at(.send), .at(.start), .stuck(_, .notStarted(isTakenBack: false)): true
-        default: false
-        }
-    }
 }

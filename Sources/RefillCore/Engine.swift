@@ -192,10 +192,10 @@ public struct Engine: Sendable {
         case .setQuitting(let isQuitting):
             self.isQuitting = isQuitting
             if isQuitting { holdEverything(now, &effects) }
-        case .test(_, let conversation, let step):
+        case .test(let agent, let conversation, let step):
             switch step {
             case .begins: underTest.insert(conversation)
-            case .sends: state.tests[conversation] = now
+            case .sends: state.tests[conversation] = TestMessage(agent: agent, sentAt: now)
             case .isGone: state.tests[conversation] = nil
             case .ends: underTest.remove(conversation)
             }
@@ -428,6 +428,8 @@ public struct Engine: Sendable {
                 }
                 return
             }
+            // What is known of an earlier message says nothing about this one.
+            state.records[index].queueItem = nil
             enter(.sending, index, now, due: now + timing.answerLimit)
             ask(.send, index, &effects)
         }
@@ -864,8 +866,8 @@ public struct Engine: Sendable {
 
     /// For a record that waits. A message of a test that the app did not see the end of can still turn up for a while.
     private func readyAt(_ record: Record) -> Date? {
-        guard let due = record.due, let sentAt = state.tests[record.stop.conversation] else { return record.due }
-        return max(due, sentAt + timing.answerLimit)
+        guard let due = record.due, let test = state.tests[record.stop.conversation] else { return record.due }
+        return max(due, test.sentAt + timing.answerLimit)
     }
 
     private func afterReset(_ stop: QuotaStop) -> Date { stop.resetsAt + timing.afterReset }
@@ -888,5 +890,6 @@ public struct Engine: Sendable {
         let limit = timing.remember
         state.records.removeAll { !$0.isActive && now.timeIntervalSince($0.since) > limit }
         state.chains = state.chains.filter { now.timeIntervalSince($0.value.continuedAt) <= limit }
+        state.tests = state.tests.filter { now.timeIntervalSince($0.value.sentAt) <= limit }
     }
 }
