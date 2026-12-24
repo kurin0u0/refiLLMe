@@ -21,7 +21,7 @@ flowchart LR
     M0["main"] --> B["type/topic-模型名<br/>一单一个短分支"]
     B -->|"和 main 冲突：作者 rebase"| B
     B --> PR["作者开 PR<br/>写清改了什么、怎么测的"]
-    PR --> RV["审阅方一；高风险加审阅方二"]
+    PR --> RV["审阅方一和审阅方二各审一遍"]
     RV -->|"带 CR：作者改完发回复查"| PR
     RV -->|"都批准"| CI["自动检查全绿"]
     CI -->|"不过：作者修"| PR
@@ -100,7 +100,7 @@ flowchart LR
    - 别人发来的日志先脱敏再用，不发给外部模型。
 5. **节点文档按需求带齐**：Spec、AC、TDD、HLD、LLD、ADR、API doc、CHANGELOG、README，见[规则 4](docs/00-workflow/agent-workflow.md#规则-4开发节点按需求算)。
 6. **只改写自己的分支**：和 `main` 冲突时作者 rebase，之后只能对自己的单分支用 `git push --force-with-lease`；不改写别人的分支，不删除他人未合并的分支。
-7. **不审自己写的代码**：审阅方一每次都要，高风险（接口、数据、权限、算法）加审阅方二；写过代码的人不能占审阅位。意见打架由 Claude 裁决，拿不准或是当事方（Claude 自己是作者或审阅方）时交 Owner。
+7. **不审自己写的代码**：每个改动都由审阅方一和审阅方二各审一遍，高风险（接口、数据、权限、算法）要两位都批准才能合；写过代码的人不能占审阅位。意见打架由 Claude 裁决，拿不准或是当事方（Claude 自己是作者或审阅方）时交 Owner。
 8. **高危操作要 Owner 批**：改库、动防火墙、删数据，必须 Owner 手动批准，任何人顶班时都一样，不能跳过，也不能记为“未执行”。在这个 App 里各指什么，见[协作流程第 7 节](docs/00-workflow/collaboration-process-opus.md#7-合进-main-以后预发验收上线)。
 9. **README 中英文两份一起改**，见[规则 5](docs/00-workflow/agent-workflow.md#规则-5readme-中英文两份一起改)。
 
@@ -117,7 +117,7 @@ flowchart LR
 3. **提交不带私人邮箱**：GitHub 账号的 [Emails 设置](https://github.com/settings/emails)里打开 **Keep my email addresses private**，不然在 GitHub 上合并 PR 会把账号的邮箱写进公开的提交记录。
 4. **自动审阅**（已打开）：开关在 [Codex 设置](https://chatgpt.com/settings/code-review)里。审什么写在 [AGENTS.md](AGENTS.md) 的 Code Review Rules 里。
 5. **高危操作审批**（等有了发布任务以后）：`Settings → Environments`，为发布任务建一个环境，**Required reviewers** 只填 Owner。在那之前，Grok 在 PR 或派活单里写明要做哪些高危操作，Owner 回复批准以后再执行。
-6. **标签**：`待补审` 用来标还差审阅方二的 PR，见[协作流程 6.5](docs/00-workflow/collaboration-process-opus.md#65-怎样叫到审阅方)。需求的优先级写在 Issue 标题里（`[需求][P1] …`），不靠标签。
+6. **标签**：`待补审` 用来标先合了、还差一位审阅方的普通 PR，见[协作流程 6.5](docs/00-workflow/collaboration-process-opus.md#65-怎样叫到审阅方)。需求的优先级写在 Issue 标题里（`[需求][P1] …`），不靠标签。
 
 ## 6. 云端 CI 与本地验收分工
 

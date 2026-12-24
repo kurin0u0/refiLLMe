@@ -41,7 +41,7 @@ body:
     id: risk
     attributes:
       label: 风险等级
-      description: 高风险的单需要审阅方二。选了高风险，在下一项勾上碰到的类别
+      description: 每张单都有两位审阅方，高风险的单要两位都批准才能合。选了高风险，在下一项勾上碰到的类别
       options:
         - 普通
         - 高风险
