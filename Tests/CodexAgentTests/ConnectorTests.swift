@@ -42,6 +42,7 @@ struct SendingTests {
 
     @Test("Q1: what it says about an error is read to the end, even when that comes late")
     func lateComplaint() async throws {
+        // On Linux the end of a command is only noticed once its children are gone too, so this can only fail on a Mac.
         let fake = try FakeCodex(queue: "echo 'not found' >&2; (sleep 0.1; echo 'at all' >&2) > /dev/null & exit 1")
         #expect(await fake.connector().send("x", to: "c-1", ifWanted: { true }) == .failed("exit 1: not found\nat all"))
     }

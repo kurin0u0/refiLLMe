@@ -204,7 +204,9 @@ struct ConnectionTestTests {
     func hangs() async {
         let notes = notes
         let gaveUp = ConnectionTest.Progress.stuck(at: .send, .notStarted(isTakenBack: false))
-        await agent.whenSending { while !notes.all.contains(gaveUp) { try? await Task.sleep(for: .milliseconds(5)) } }
+        await agent.whenSending {
+            for _ in 0..<2000 where !notes.all.contains(gaveUp) { try? await Task.sleep(for: .milliseconds(5)) }
+        }
         await agent.set(turns: [.turn(id: "old", .completed), .turn(id: "new", .completed)])
         var test = ConnectionTest()
         (test.limit, test.interval) = (0.05, .milliseconds(1))
