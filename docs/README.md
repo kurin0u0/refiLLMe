@@ -28,7 +28,7 @@
 ## 02 方案设计
 
 - [Codex 自动继续：技术方案（Opus）](02-design/backend/codex-auto-continue-proposal-opus.md)：结构、一次中断从头到尾、怎么保证不重复发、分几张单
-- [Antigravity 自动继续：合成方案（Opus）](02-design/backend/antigravity-auto-continue-final-opus.md)：结构、怎么保证不重复发、三份方案逐条对比、分几张单，等 Owner 拍板
+- [Antigravity 自动继续：合成方案（Opus）](02-design/backend/antigravity-auto-continue-final-opus.md)：结构、怎么保证不重复发、三份方案逐条对比、分几张单。Owner 12 月 24 日拍板
   - 合成自三份，互不看写的，留作背景：[技术方案（Opus）](02-design/backend/antigravity-auto-continue-proposal-opus.md)、[独立方案（Neon）](02-design/backend/antigravity-auto-continue-proposal-neon.md)、[可行性和工作量（Astra）](02-design/backend/antigravity-auto-continue-feasibility-astra.md)
 - [续杯茶屋：面板改版（Opus）](02-design/frontend/tea-house-panel-opus.md)：三位角色、什么状态什么表情、杯子的水位、图片的许可
 
