@@ -8,6 +8,8 @@ final class AppWindow: NSObject, NSWindowDelegate {
     static var highestContent: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 32 }
 
     private let window: NSWindow
+    /// It takes on its size only once it is on the screen, and until then just its corner would be in the middle.
+    private var isOpening = false
 
     init(title: String, _ content: some View) {
         let host = NSHostingController(rootView: content)
@@ -25,9 +27,12 @@ final class AppWindow: NSObject, NSWindowDelegate {
 
     func show() {
         if !window.isVisible {
-            // Without this it does not know its size yet, and only its corner would be in the middle.
-            window.layoutIfNeeded()
+            isOpening = true
             window.center()
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.isOpening = false
+            }
         }
         // refiLLMe is never in front by itself, because it only lives in the menu bar.
         NSApp.activate()
@@ -39,6 +44,7 @@ final class AppWindow: NSObject, NSWindowDelegate {
 
     /// Windows grow downwards. Never behind the Dock, though, because the button to go on is at the bottom.
     func windowDidResize(_ notification: Notification) {
+        if isOpening { window.center() }
         guard let area = window.screen?.visibleFrame, window.frame.minY < area.minY else { return }
         window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: min(area.maxY, area.minY + window.frame.height)))
     }
