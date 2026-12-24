@@ -344,8 +344,8 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(await wait { await agent.calls.contains("movedOn c1 t1") })
     }
 
-    @Test("2.3: the test sends nothing either once another tool has turned up, or while the Mac sleeps", arguments: [
-        Event.blocked(.codex, .otherTool("Codex Reset")), .blocked(.codex, .unchecked), .tick,
+    @Test("2.3: the test sends nothing either once another tool has turned up, while the Mac sleeps, or while the app quits", arguments: [
+        Event.blocked(.codex, .otherTool("Codex Reset")), .blocked(.codex, .unchecked), .tick, .setQuitting(true),
     ])
     func obstacleDuringTest(event: Event) async throws {
         let runner = try runner()

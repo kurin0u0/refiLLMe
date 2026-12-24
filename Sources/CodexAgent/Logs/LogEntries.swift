@@ -160,6 +160,8 @@ struct ContextPayload: Decodable {
         guard approval_policy?.isKnown == true else { return .unreadable }
         let sandbox = sandbox_policy?.type
         if sandbox == "danger-full-access" || permission_profile?.type == "disabled" { return .full }
+        // Only old versions leave it out.
+        if let permission_profile, !["managed", "external"].contains(permission_profile.type) { return .unreadable }
         switch sandbox {
         case "read-only", "workspace-write": return .limited
         default: return .unreadable
