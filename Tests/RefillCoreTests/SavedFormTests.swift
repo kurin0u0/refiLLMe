@@ -60,6 +60,7 @@ import Testing
         settings.notifiesAttention = false
         settings.unmanaged = [.codex]
         settings.harmlessTools = ["Other"]
+        settings.showsCharacters = false
         settings.setUpAt = date
         #expect(untouched(settings, Settings()) == ["version"])
         #expect(try afterSaving(settings) == settings)

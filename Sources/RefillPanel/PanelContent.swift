@@ -28,6 +28,7 @@ public struct PanelContent: Equatable, Sendable {
         public var explanation: String?
         public var buttons: [RowButton] = []
         public var canDismiss = false
+        public var glass = TeaHouse.Glass.empty
     }
 
     /// Why nothing is sent, for everything at once.
@@ -51,6 +52,10 @@ public struct PanelContent: Equatable, Sendable {
     /// The icon in words.
     public var summary: String
     public var isPaused: Bool
+    /// The same on the sign over the list, a little more precise.
+    public var headline = ""
+    /// Nil when the user does not want to see the characters.
+    public var teaHouse: TeaHouse?
     public var banner: Banner?
     public var attention: [Row] = []
     public var waiting: [Row] = []
@@ -59,7 +64,8 @@ public struct PanelContent: Equatable, Sendable {
     /// How the agents are doing.
     public var agents: [AgentContent]
 
-    public var isEmpty: Bool { attention.isEmpty && waiting.isEmpty && reminders.isEmpty && recent.isEmpty }
+    /// Nothing to show but what is over.
+    public var isEmpty: Bool { attention.isEmpty && waiting.isEmpty && reminders.isEmpty }
 
     public init(_ snapshot: Runner.Snapshot, health: [Agent: AgentHealth] = [:], now: Date, texts: Texts) {
         isPaused = snapshot.state.isPaused
@@ -68,11 +74,12 @@ public struct PanelContent: Equatable, Sendable {
             return AgentContent(agent, health, snapshot.settings, texts)
         }
         let active = snapshot.state.records.filter(\.isPending)
-        for record in active.sorted(by: { ($0.due ?? $0.stop.resetsAt, $0.id.turn) < ($1.due ?? $1.stop.resetsAt, $1.id.turn) }) {
+            .sorted { ($0.due ?? $0.stop.resetsAt, $0.id.turn) < ($1.due ?? $1.stop.resetsAt, $1.id.turn) }
+        for record in active {
             var row = Row(
                 id: record.id, conversation: record.stop.conversation, title: record.stop.title,
                 detail: texts(.agentAndLimit, ["agent": texts.name(record.id.agent), "limit": texts.limit(record.stop.window)]),
-                isFullAccess: record.stop.access == .full, status: ""
+                isFullAccess: record.stop.access == .full, status: "", glass: TeaHouse.Glass(record, now: now)
             )
             switch record.phase {
             case .attention:
@@ -111,6 +118,13 @@ public struct PanelContent: Equatable, Sendable {
             icon = .idle
             summary = texts(.iconIdle)
         }
+
+        let guests = Agent.allCases.map { agent in
+            TeaHouse.Guest(agent, active, isReady: agents.contains { $0.id == agent && $0.light == .good }, now: now)
+        }
+        let situation = Situation(self, guests: guests)
+        headline = situation.headline(self, texts)
+        if snapshot.settings.showsCharacters { teaHouse = TeaHouse(situation, guests: guests, texts) }
     }
 
     private static func buttonsForAttention(_ reason: Reason?) -> [RowButton] {
@@ -245,6 +259,7 @@ private extension PanelContent.Row {
         if let reason = record.reason, reason != .weekly, reason != .fullAccess {
             explanation = texts.reason(reason, settings: snapshot.settings)
         }
+        isStatusProminent = true
         buttons = [isBack ? .continueNow : .continueAfterReset]
         canDismiss = true
     }

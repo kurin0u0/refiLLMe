@@ -5,8 +5,26 @@
 "section.waiting" = "等待中";
 "section.reminders" = "不会自动继续";
 "section.recent" = "最近";
-"empty.title" = "没有对话在等";
-"empty.text" = "Codex 的对话因为额度停下时，会自动出现在这里。";
+"empty.text" = "Codex 的对话因为额度停下时，\n会自动出现在这里。";
+
+/* 列表上面的木牌 */
+"headline.notSetUp" = "还没设置好";
+"headline.blocked" = "要你看一下";
+"headline.attention" = "{count} 个对话要你看一下";
+"headline.paused" = "已全部暂停";
+"headline.waiting" = "{count} 个对话在等";
+"headline.idle" = "没有对话在等";
+
+/* 茶屋的大小姐说的话。只是气氛，不能写别处没写的事。 */
+"line.notSetUp" = "「第一次来？先告诉我怎么续。」";
+"line.blocked" = "「先别急着倒，你来看一眼。」";
+"line.attention" = "「这杯我拿不准，你来看一眼。」";
+"line.paused" = "「都歇着吧，想续了叫我。」";
+"line.held" = "「水烧不开，等一等。」";
+"line.waiting" = "「急什么，到点我自然会倒。」";
+"line.reminders" = "「要你点头，我才倒。」";
+"line.idle" = "「都满着呢，本小姐也坐下喝口茶。」";
+"line.nobody" = "「还没有客人，我先喝口茶。」";
 
 /* 按钮 */
 "button.pauseAll" = "全部暂停";
@@ -75,11 +93,11 @@
 "outcome.reminded" = "只提醒过";
 
 /* 列表上面的提示 */
-"banner.paused" = "已全部暂停，不会发任何消息。";
+"banner.paused" = "恢复之前，不会发任何消息。";
 "banner.notSaved" = "列表存不进硬盘，先不发消息。看看硬盘是不是满了。";
 "banner.offline" = "没有网络，连上以后接着来。";
 "banner.lid" = "合着盖子又没插电，先不发消息。";
-"banner.notSetUp" = "还没设好，现在只看不发。";
+"banner.notSetUp" = "设好之前，只看不发。";
 "banner.rival" = "{tool} 也在自动继续 {agent}。选好用哪个之前，这里什么都不发。";
 "banner.missing" = "找不到 {agent}，现在什么都不发。";
 "banner.tooOld" = "{agent} 版本太旧，现在什么都不发。请更新 ChatGPT。";
@@ -197,6 +215,8 @@
 "settings.maxHoursLateDetail" = "比如重置时这台 Mac 一直在睡眠。";
 "settings.hours" = "{count} 小时";
 "settings.general" = "通用";
+"settings.showsCharacters" = "显示角色";
+"settings.charactersCredit" = "大小姐和猫的形象来自 [ZipZipPipe](https://space.bilibili.com/4168597)，不可商用。绿色 GPT 是为 refiLLMe 新画的。";
 "settings.openAtLogin" = "登录时打开";
 "settings.loginNeedsApproval" = "还要在系统设置的「登录项」里打开 refiLLMe。";
 "settings.loginImpossible" = "先把 refiLLMe 拖进「应用程序」文件夹，再从那里打开。";
