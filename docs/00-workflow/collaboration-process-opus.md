@@ -1,7 +1,7 @@
 # 多 Agent 协作流程 v2（Opus）
 
 - 状态：现行，2026-12-23 起在本仓库执行。
-- 来源：Owner 画的[泳道图](collaboration-flow.webp)。本文把图逐框写成可执行的步骤，两者不一致时以图为准。
+- 来源：Owner 画的[泳道图](collaboration-flow.webp)。本文把图逐框写成可执行的步骤，两者不一致时以图为准。只有一处 Owner 在图之后改了：审阅方二不再是高风险才加，每个改动都要（2026-12-24）。
 - 出处：照搬自 [CharADEs 的协作流程 v2](https://github.com/kurin0u0/CharADEs/blob/main/docs/00-workflow/collaboration-process-opus.md)。角色和步骤没有改，换掉的和多写的逐条列在[第 12 节](#12-和-charades-版本的差别)。
 - 分支、提交、文件命名和节点文档这几条硬规则见 [Agent 分支、提交与文档命名规则](agent-workflow.md)。
 - 图里没画、为了能落地补上的规则集中列在[第 11 节](#11-本文补充的规则)，Owner 可以逐条删改。
@@ -12,9 +12,9 @@
 | --- | --- | --- | --- |
 | Owner | 产品经理 | 提需求；定稿、排优先级；拍板方案的范围和排期；接 Claude 拿不准或身为当事方的分歧；批准高危操作；在预发上验收；收发布报告；看数据、定复盘 | — |
 | Claude | 技术负责人 · 前端 | 起草需求文档；领需求；出技术方案，并把三份方案合成一份；出设计稿、定接口契约、拆派活单；领前端的单；裁决审阅分歧；验收不过或指标异常时定位并退单；核实线上；写复盘初稿 | `-opus` |
-| Gemini | 数据 · 评审 | 处理数据需求单（爬取、清洗、标注、抽检、分析报告）；独立出一份方案；审设计稿的交互和文案；默认的审阅方一；领数据、评测的单；上线后拉数据做分析 | `-neon` |
-| ChatGPT | 后端 · 算法 | 评估方案的可行性和工作量；领后端、算法的单 | `-astra` |
-| Grok | 运维 · 发布 | 领运维的单，配置写成代码；部署预发、跑冒烟；灰度、盯监控、全量发布、回滚 | 首次提交前登记 |
+| Gemini | 数据 · 评审 | 处理数据需求单（爬取、清洗、标注、抽检、分析报告）；独立出一份方案；审设计稿的交互和文案；默认的审阅方一，代码和逻辑都看，不只看数据；领数据、评测的单，数据库也归它；Grok 接入以前还领运维的单；上线后拉数据做分析 | `-neon` |
+| ChatGPT | 后端 · 算法 | 评估方案的可行性和工作量；Claude 写的单由它当审阅方二；领后端、算法的单 | `-astra` |
+| Grok | 运维 · 发布 | 领运维的单，配置写成代码；部署预发、跑冒烟；灰度、盯监控、全量发布、回滚。还没接入，下文写 Grok 的地方先由 Gemini 做（Owner 2026-12-24 定） | 首次提交前登记 |
 | DeepSeek | 救火队长 | 平时待命，可以顶任何一个位置，见[第 9 节](#9-deepseek-救火) | 首次提交前登记 |
 
 后缀用模型名，不用工具名。表里是各角色现在用的后缀：Antigravity 里的 Gemini 用 `-neon`，Codex 用 `-astra`。换了模型就换后缀，同时更新这张表。
@@ -83,7 +83,7 @@ flowchart TD
 
 ## 4. 方案
 
-1. **三方各出一份，互不看**：Claude 出一份技术方案，Gemini 独立出一份方案，ChatGPT 评估可行性、工作量。DeepSeek 可以顶其中任何一份。哪一方暂时叫不到，就先用已有的几份往下走，并在合成方案里写明少了谁的。
+1. **三方各出一份，互不看**：Claude 出一份技术方案，Gemini 独立出一份方案，ChatGPT 评估可行性、工作量。DeepSeek 可以顶其中任何一份。
 2. **怎样做到互不看**：各自从最新 `main` 切出 `docs/<topic>-proposal-<模型名>` 分支，写在 `docs/02-design/<方向>/` 下：技术方案和独立方案叫 `<topic>-proposal-<模型名>.md`，可行性和工作量评估叫 `<topic>-feasibility-<模型名>.md`。推送自己那份之前，不打开别人的分支和文件。三份都推送后再进入合成。
 3. **合成**：Claude 逐条对比、合成一份，写在 `docs/02-design/<方向>/<topic>-final-<模型名>.md`。用一张“条目 / 采纳谁的 / 没采纳的和原因”表，标清采纳了谁、没采纳为什么。合成分支把三份原稿的分支合进来，保留原作者的提交。三条草案分支没有自己的 PR，合进合成分支后由 Claude 手动删除远端分支。
 4. **拍板**：Owner 拍板，定范围、排期。不拍板就退回合成，按意见改。
@@ -104,28 +104,29 @@ flowchart TD
 
 ### 6.1 按目录派单
 
-Claude 拆完单，按目录派给负责人：Claude 领前端的单，Gemini 领数据、评测的单，ChatGPT 领后端、算法的单，Grok 领运维的单（配置写成代码，一单一分支）。
+Claude 拆完单，按目录派给负责人：Claude 领前端的单，Gemini 领数据、评测的单（包括数据库），ChatGPT 领后端、算法的单，Grok 领运维的单（配置写成代码，一单一分支），它接入以前由 Gemini 领。
 
 | 目录 | 放什么 | 负责人 |
 | --- | --- | --- |
-| `Sources/refiLLMe/`、`Resources/`、两份 README、`tools/docs/`、`docs/02-design/frontend/`、`docs/03-specs/frontend/` | 菜单栏图标和面板、设置页、首次设置向导、通知和中英文文案 | Claude |
-| `tools/codex-lab/`、`docs/03-specs/data/` | 编的日志和报错样本、假的额度后端、端到端测试 | Gemini |
-| `Sources/RefillCore/`、`Sources/CodexAgent/`、`Sources/refillctl/`、`Tests/`，以后的 Antigravity 插件 | 中断识别、重置时间和额度确认、等待列表和去重、权限判断、本机记录 | ChatGPT |
-| `.github/workflows/`、`tools/app/`、`Package.swift` | 编译打包、签名公证、发布和更新脚本 | Grok |
+| `Sources/refiLLMe/`、`Sources/RefillPanel/`、`Resources/`、两份 README、`tools/docs/`、`docs/02-design/frontend/`、`docs/03-specs/frontend/` | 菜单栏图标和面板、设置页、首次设置向导、通知和中英文文案 | Claude |
+| `Sources/RefillRuntime/` 里存盘和记日志的部分、`tools/codex-lab/`、`docs/03-specs/data/` | 等待列表、设置和日志怎么存，编的日志和报错样本、假的额度后端、端到端测试 | Gemini |
+| `Sources/RefillCore/`、`Sources/CodexAgent/`、`Sources/RefillRuntime/` 的其余部分、`Sources/refillctl/`、`Tests/`，以后的 Antigravity 插件 | 中断识别、重置时间和额度确认、等待列表和去重、权限判断、发送和核对 | ChatGPT |
+| `.github/workflows/`、`tools/app/`、`Package.swift` | 编译打包、签名公证、发布和更新脚本 | Grok，接入以前是 Gemini |
 | `docs/00-workflow/`、`docs/01-requirements/`、根目录的说明文件 | 流程、需求、说明。每张单按规则 4 追加 `CHANGELOG.md`、更新 README 不受此限 | Claude 起草，Owner 定 |
 
 - 每个需求自己的分工写在它的 Spec 里，和上表不一样时以 Spec 为准。
 - 一单一个短分支，一两天内合；没做完的功能先藏在开关后面。功能开关在生产环境默认关，全量发布后删掉开关和旧代码。
 - 跨目录的单，由主要改动所在目录的负责人领。
 - 负责人还没接入仓库，或者一天内没有领，Claude 可以先领，在派活单里留言。作者换了，审阅位按 6.3 第 3 步重新选。
+- 派给 ChatGPT 的后端单用 GPT-6.3 Astra，强度用 High。开工前和中途都看一眼它的 5 小时额度，快到上限就停下，等重置了再继续。
 - 运维的单把配置写成代码，改 workflow 或打包、发布脚本，不在机器上手改。
 
 ### 6.2 风险等级
 
 | 等级 | 什么算 | 审阅 |
 | --- | --- | --- |
-| 普通 | 下面四类以外的改动 | 审阅方一 |
-| 高风险 | 改**接口**：读 Codex 日志和 Antigravity 报错的字段，`codex queue`、`agentapi` 等命令的用法，App 和插件之间的消息格式，错误码；改**数据**：等待列表、设置和历史记录的存储结构，迁移，评测集口径，标注规则；改**权限**：「完全访问」对话的处理，读哪些文件夹，登录启动项，插件的安装和卸载，签名和密钥；改**算法**：判断是不是额度中断、是哪种额度，算重置时间，确认额度恢复，防止重复发送和重试 | 审阅方一和审阅方二 |
+| 普通 | 下面四类以外的改动 | 审阅方一和审阅方二。有一位暂时叫不到，可以先合后补，见 6.5 |
+| 高风险 | 改**接口**：读 Codex 日志和 Antigravity 报错的字段，`codex queue`、`agentapi` 等命令的用法，App 和插件之间的消息格式，错误码；改**数据**：等待列表、设置和历史记录的存储结构，迁移，评测集口径，标注规则；改**权限**：「完全访问」对话的处理，读哪些文件夹，登录启动项，插件的安装和卸载，签名和密钥；改**算法**：判断是不是额度中断、是哪种额度，算重置时间，确认额度恢复，防止重复发送和重试 | 审阅方一和审阅方二，两位都批准才能合 |
 
 发布时还有一道单独的闸：高危操作要 Owner 批，见[第 7 节](#7-合进-main-以后预发验收上线)。
 
@@ -138,7 +139,7 @@ flowchart TD
     R --> C
     C -->|否| P["作者开合并请求<br/>写清改了什么、怎么测的"]
     P -->|所有改动| A1["审阅方一<br/>每次都要"]
-    P -.->|高风险才加：接口、数据、权限、算法| A2["审阅方二<br/>高风险改动才加"]
+    P -->|所有改动| A2["审阅方二<br/>每次都要"]
     A1 --> Q{"都批准了？"}
     A2 --> Q
     Q -->|否：带 CR| F["作者按 CR 改<br/>改完发回复查"]
@@ -152,7 +153,7 @@ flowchart TD
 
 1. **和 `main` 冲突**：作者 rebase 最新 `main`，解完冲突再查一次：确认不再冲突，并把本单的测试再跑一遍。rebase 后只能用 `git push --force-with-lease` 推自己的单分支，不动别人的分支，不强推 `main`。
 2. **作者开合并请求**：按 [PR 模板](../../.github/pull_request_template.md)写清改了什么、怎么测的（命令和结果）、风险等级、关联的单和功能开关。PR 标题以自己的后缀结尾。
-3. **审阅位**：先排除所有在这个 PR 里提交过代码的角色，包括原作者和接手过的 DeepSeek。审阅方一对所有改动每次都要，按 Gemini → DeepSeek → Claude → ChatGPT 的顺序，取第一个没被排除、又能自动开审的（见 [6.5](#65-怎样叫到审阅方)）。审阅方二高风险改动才加（高风险才加：接口、数据、权限、算法，见 6.2），从排除后剩下、又不是审阅方一的角色里选：优先接口另一端或该领域的负责人，比如后端改接口就找前端的 Claude；没有合适的就按 Claude → ChatGPT → DeepSeek → Grok 顺延。都被排除时由 Owner 指定。
+3. **审阅位**：先排除所有在这个 PR 里提交过代码的角色，包括原作者和接手过的 DeepSeek。审阅方一对所有改动每次都要，按 Gemini → DeepSeek → Claude → ChatGPT 的顺序，取第一个没被排除、又已经接入的（谁接入了见 [6.5](#65-怎样叫到审阅方)）。审阅方二也每次都要，从排除后剩下、已经接入、又不是审阅方一的角色里选：优先接口另一端或该领域的负责人，比如后端改接口就找前端的 Claude；没有合适的就按 Claude → ChatGPT → DeepSeek → Grok 顺延。都被排除时由 Owner 指定。所以现在 Claude 写的单由 Gemini 和 ChatGPT 审，ChatGPT 写的单由 Gemini 和 Claude 审，Gemini 写的单由 Claude 和 ChatGPT 审。两位都看整个 PR，各看各的，写完结论再看对方的。
 4. 任何人都不审自己写过代码的 PR。DeepSeek 接手写过的单也算。
 5. **审阅结论**写成 PR 评论，第一行固定为 `审阅结论：批准` 或 `审阅结论：需修改（CR）`，末尾署名角色、后缀和审阅位，例如 `— Gemini（-neon），审阅方一`。现在所有 PR 都由同一个 GitHub 账号开，没法点 Approve，所以以这条评论为准。评审原文较长时可以存进 `docs/04-reviews/`，评论里放链接。Codex 在 GitHub 上的自动审阅没有这个格式，怎么算批准见 6.5。
 6. **都批准了？否：带 CR**：任何一位审阅方给出“需修改（CR）”，作者按 CR 改，改完发回复查。复查发给提出 CR 的审阅方；高风险单里，改动碰到另一位审阅方看过的部分时，也一并发回。直到每个审阅位最新的一条结论都是“批准”。
@@ -178,13 +179,14 @@ flowchart TD
 
 | 角色 | 怎样开审 | 现在 |
 | --- | --- | --- |
-| ChatGPT | Codex 已经连上本仓库。PR 打开、草稿标成 Ready，或者在 PR 里评论 `@codex review`，它就开审（[官方说明](https://learn.chatgpt.com/docs/third-party/github)） | 可以用 |
+| ChatGPT | Codex 已经连上本仓库。在 PR 里评论 `@codex review`，它就开审（[官方说明](https://learn.chatgpt.com/docs/third-party/github)）；只把草稿标成 Ready，它不一定开始。在 GitHub 上选不了模型，想用指定的模型和强度，就在 Owner 的 Mac 上用桌面版开一个对话审 | 可以用 |
 | Claude | 在 Claude 的项目里跟着 PR 审 | 可以用 |
-| Gemini | 在 Antigravity 里开一个对话审。想自动开审，要加一个 GitHub Actions 任务和 Gemini API key（[官方教程](https://codelabs.developers.google.com/agy-cli-sdk-code-review)）。Google 自己的审阅 App 个人版 7 月 17 日[已经停了](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review) | 只能手动开 |
+| Gemini | 在 Antigravity 里开一个对话审，模型用 Neon Extra High。Owner 的 Mac 开着、没锁屏、允许操作 App 的时候，Claude 自己去开，不用 Owner 动手。想不靠这台 Mac，要加一个 GitHub Actions 任务和 Gemini API key（[官方教程](https://codelabs.developers.google.com/agy-cli-sdk-code-review)）。Google 自己的审阅 App 个人版 7 月 17 日[已经停了](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review) | Mac 开着就可以用 |
 | DeepSeek | 还没接入 | 不能用 |
 
 - **Codex 的结论**：审的时候它给 PR 点 👀，审完没有问题就换成 👍，算批准。它提了问题，作者改完再评论 `@codex review`。批准以后又推了新提交，要再审一次。不同意它的意见，就在那条评论下写明原因，按 6.3 第 7 步裁决。
-- **第二位可以晚一点**：高风险的单先要审阅方一批准。审阅方二暂时叫不到时，可以先合进 `main`，功能开关保持关闭，PR 加上 `待补审` 标签。放出下载之前，带这个标签的 PR 要全部补审完。
+- **高风险的单不能少一位**：两位都批准才能合。有一位叫不到就等着，先做下一张单；等的是 Owner 的 Mac，就告诉 Owner 一句。
+- **普通的单可以晚一位**：一位批准了、另一位暂时叫不到，可以先合进 `main`，PR 加上 `待补审` 标签。放出下载之前，带这个标签的 PR 要全部补审完。
 - **一位都叫不到**：不合并，先做下一张单。
 
 ## 7. 合进 main 以后：预发、验收、上线
@@ -277,7 +279,7 @@ flowchart TD
 2. 节点文档按需求算，每张单只更新受影响的部分；纯文档、流程或本地工具类、不上线部署的节点，合进 `main`、Owner 验收、九项齐全即算完成（[规则 4](agent-workflow.md#规则-4开发节点按需求算)，[Large-Lunch-Model ADR 0022](https://github.com/kurin0u0/Large-Lunch-Model/blob/main/docs/adr/0022-node-per-requirement-opus.md)）。
 3. 方案“互不看”的做法，以及合成后删除三条草案分支（第 4 节）。
 4. 契约先合：契约单只改文档，代码生成的契约文件和迁移跟着实现单走（第 5 节）。
-5. 审阅位的选法（先排除写过代码的人，再按顺序取）、高风险单的复查范围、审阅结论写成固定格式的 PR 评论（6.3）。
+5. 审阅位的选法（每次两位，先排除写过代码的人，再按顺序取）、高风险单的复查范围、审阅结论写成固定格式的 PR 评论（6.3）。
 6. rebase 以后只允许对自己的单分支用 `--force-with-lease`（6.3）。
 7. PR 里有别的角色的提交时不能 squash（6.3）。
 8. 什么算“顶不住”：作者求助、单子超过两天没合（等待的时间不算）、Owner 点名（第 9 节）。
@@ -286,14 +288,14 @@ flowchart TD
 
 ## 12. 和 CharADEs 版本的差别
 
-流程图、角色、发布步骤和 DeepSeek 救火都没有动。合并闭环只改了怎样叫审阅方，见下面第 2、3 条。Owner 可以逐条删改。
+流程图、角色、发布步骤和 DeepSeek 救火都没有动。合并闭环改了审阅：审阅方二从高风险才加改成每次都加（Owner 2026-12-24 定），并写明怎样叫到他们，见下面第 2、3 条。Owner 可以逐条删改。
 
 为了少问 Owner 多写的：
 
 1. 写明什么时候找 Owner，PR 的事不找（1.1）。
-2. 审阅要能自己开始，写明怎样叫到每个审阅方，跳过只能手动叫的（6.3 第 3 步、6.5）。
-3. 高风险单的审阅方二暂时叫不到时，可以先合进 `main`、开关保持关闭，放出下载之前补审（6.5）。CharADEs 要求合并前两位都批准。
-4. 负责人没接入或一天内没领单，Claude 先领（6.1）；方案少一方也能往下走（第 4 节）。
+2. 审阅要能自己开始，写明怎样叫到每个审阅方，不让 Owner 传话（6.5）。
+3. 普通的单暂时叫不到第二位时，可以先合进 `main`，放出下载之前补审（6.5）。高风险的单和 CharADEs 一样，两位都批准才能合。
+4. 负责人没接入或一天内没领单，Claude 先领（6.1）。
 5. 花钱、动 Owner 电脑上的东西，和高危操作一样先问（1.1）。
 
 换成本项目内容的：

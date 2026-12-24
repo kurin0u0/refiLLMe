@@ -16,9 +16,9 @@ body:
       description: 按目录派，代码目录定下来以前先按模块派。DeepSeek 接手时不改这里，在评论里说明
       options:
         - Claude（技术负责人、前端）
-        - Gemini（数据、评测）
+        - Gemini（数据、数据库、评测、运维）
         - ChatGPT（后端、算法）
-        - Grok（运维）
+        - Grok（运维，还没接入）
     validations:
       required: true
   - type: input
@@ -41,7 +41,7 @@ body:
     id: risk
     attributes:
       label: 风险等级
-      description: 高风险的单需要审阅方二。选了高风险，在下一项勾上碰到的类别
+      description: 每张单都有两位审阅方，高风险的单要两位都批准才能合。选了高风险，在下一项勾上碰到的类别
       options:
         - 普通
         - 高风险

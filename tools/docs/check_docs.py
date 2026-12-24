@@ -101,8 +101,9 @@ BANDS: dict[str, tuple[str, list[str | tuple[str, str]]]] = {
     "每张单都走这一套：谁写的谁开合并请求、谁合进 main": ("6.3 合并闭环", [
         "和 main 冲突", "作者 rebase 最新 main", "解完冲突再查一次",
         "作者开合并请求", "写清改了什么、怎么测的",
-        "所有改动", "审阅方一", "每次都要",
-        "高风险才加：接口、数据、权限、算法", "审阅方二", "高风险改动才加",
+        # The chart adds the second reviewer for risky changes only. The Owner made it
+        # every change on 2026-12-24, so those two texts are no longer looked for.
+        "所有改动", "审阅方一", "每次都要", "审阅方二",
         "都批准了", "带 CR", "作者按 CR 改", "改完发回复查", "发回复查",
         "意见打架", "Claude 裁决分歧", "拿不准或是当事方，交给 Owner", "裁完回到这里",
         "自动检查（机器跑）", "代码规范", "单元测试", "契约测试", "安全扫描", "评测集回归",
