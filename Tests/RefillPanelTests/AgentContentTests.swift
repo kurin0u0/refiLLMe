@@ -39,6 +39,19 @@ import Testing
         #expect(self.content(health, in: .chinese).rivals[0].title == "one.py 也在自动继续 Codex")
     }
 
+    @Test("2.2: as long as one is known, nobody asks whether there is any")
+    func knownAndUnchecked() {
+        let health = AgentHealth(.unchecked, otherTools: [OtherTool(name: "Two", exit: .menuBar)])
+        let known = content(health)
+        #expect(known.rivals.map(\.name) == ["Two"])
+        #expect(known.status == "Another tool is at work")
+        #expect(known.detail == nil)
+        let harmless = content(health) { $0.harmlessTools = ["Two"] }
+        #expect(harmless.harmless == ["Two"])
+        #expect(harmless.status == "Not checked yet")
+        #expect(harmless.light == .bad)
+    }
+
     @Test("2.2: the choice is kept in sight, so that it can be undone")
     func decided() {
         let health = AgentHealth(.ready(version: "1"), otherTools: [OtherTool(name: "Two", exit: .menuBar)])

@@ -15,8 +15,7 @@ public actor CodexFinder {
     private let apps: @Sendable () async -> [String]
     private let clientVersion: String
     private var known: [String: (stamp: FileStamp, version: CodexVersion)] = [:]
-    /// Nil until it is known.
-    private var otherTools: [OtherTool]?
+    private var otherTools: [OtherTool] = []
 
     /// - Parameter apps: Paths of desktop apps that may contain it, the likeliest first.
     public init(clientVersion: String, apps: @escaping @Sendable () async -> [String]) {
@@ -44,9 +43,11 @@ public actor CodexFinder {
         case .unusable: .incompatible
         case .missing: .missing
         }
-        otherTools = await OtherTools.look(last: otherTools)
-        if otherTools == nil, case .ready = status { return AgentHealth(.unchecked) }
-        return AgentHealth(status, otherTools: otherTools ?? [])
+        let look = await OtherTools.look(last: otherTools)
+        otherTools = look.tools
+        // Two tools at work send twice. That there was none the last time says nothing about now.
+        if !look.isComplete, case .ready = status { return AgentHealth(.unchecked, otherTools: otherTools) }
+        return AgentHealth(status, otherTools: otherTools)
     }
 
     public func command() async -> CodexCommand? {

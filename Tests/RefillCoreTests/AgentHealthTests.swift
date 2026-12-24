@@ -16,6 +16,17 @@ import Testing
         #expect(health.block(.codex, settings) == nil)
     }
 
+    @Test("2.1: that the known one does no harm says nothing about others")
+    func unchecked() {
+        let health = AgentHealth(.unchecked, otherTools: [menuBarTool])
+        var settings = Settings()
+        #expect(health.block(.codex, settings) == .otherTool("One"))
+        settings.harmlessTools = ["One"]
+        #expect(health.block(.codex, settings) == .unchecked)
+        settings.unmanaged = [.codex]
+        #expect(health.block(.codex, settings) == nil)
+    }
+
     @Test("2.2: leaving one agent to another tool is a choice for this agent only")
     func unmanaged() {
         let health = AgentHealth(.ready(version: "1"), otherTools: [menuBarTool])

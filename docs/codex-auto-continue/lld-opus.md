@@ -111,7 +111,7 @@
 
 **Codex**：在桌面版里找 `codex` 命令，问版本。没有是「未安装」，低于 0.149 是「版本太旧」，问不出版本是「用不了」。桌面版没变过就不重复问。
 
-**别的自动继续工具**：看进程列表的命令行和 `~/Library/LaunchAgents` 里的文件名，别的都不看。认得的有早先的脚本 `codex_auto_resume.py`、Codex Reset、Codex Resumer、Codex Limit Companion、unsnooze、agent-auto-resume。AI Auto Resume 只续用户亲手排的对话，不算。进程列表查不出来，或者太长被截断，就再查一次；还是不行，上次查到的那些都当作还在，从来没查到过就算不知道。
+**别的自动继续工具**：看进程列表的命令行和 `~/Library/LaunchAgents` 里的文件名，别的都不看。认得的有早先的脚本 `codex_auto_resume.py`、Codex Reset、Codex Resumer、Codex Limit Companion、unsnooze、agent-auto-resume。AI Auto Resume 只续用户亲手排的对话，不算。进程列表查不出来，或者太长被截断，就再查一次；还是不行就算不知道，上次没查到也不当成现在没有，上次查到的照样列着。
 
 | 查到什么 | 发不发 | 用户能做什么 |
 | --- | --- | --- |

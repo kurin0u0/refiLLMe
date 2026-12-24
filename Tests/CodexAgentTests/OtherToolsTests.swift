@@ -42,24 +42,25 @@ import Testing
     func look() async throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("refillme-home-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
-        #expect(await OtherTools.look(home: home.path) == [])
+        #expect(await OtherTools.look(home: home.path) == OtherTools.Look(tools: []))
         let agents = home.appendingPathComponent("Library/LaunchAgents")
         try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
         try Data().write(to: agents.appendingPathComponent("com.unsnooze.daemon.plist"))
-        #expect(await OtherTools.look(home: home.path)?.map(\.name) == ["unsnooze"])
-        // Known without the list of processes.
-        #expect(await OtherTools.look(home: home.path) { nil }?.map(\.name) == ["unsnooze"])
+        let found = await OtherTools.look(home: home.path)
+        #expect(found.tools.map(\.name) == ["unsnooze"])
+        #expect(found.isComplete)
+        // Known without the list of processes, though there may be others.
+        #expect(await OtherTools.look(home: home.path) { nil } == OtherTools.Look(tools: found.tools, isComplete: false))
     }
 
-    @Test("2.1: what was at work stays at work until the list of processes says otherwise")
+    @Test("2.1: what was at work stays at work until the list of processes says otherwise, and there may be more")
     func remembers() async throws {
         let nowhere = "/nonexistent-\(UUID().uuidString)"
-        // Nothing was found, which is not the same as nobody knowing.
-        #expect(await OtherTools.look(home: nowhere) { nil } == nil)
-        #expect(await OtherTools.look(home: nowhere, last: []) { nil } == [])
         let found = await OtherTools.look(home: nowhere) { ["/x/codex_auto_resume.py run"] }
-        #expect(found?.map(\.name) == ["codex_auto_resume.py"])
-        #expect(await OtherTools.look(home: nowhere, last: found) { nil } == found)
-        #expect(await OtherTools.look(home: nowhere, last: found) { [] } == [])
+        #expect(found.tools.map(\.name) == ["codex_auto_resume.py"])
+        #expect(await OtherTools.look(home: nowhere, last: found.tools) { nil } == OtherTools.Look(tools: found.tools, isComplete: false))
+        #expect(await OtherTools.look(home: nowhere, last: found.tools) { [] } == OtherTools.Look(tools: []))
+        // None the last time is not the same as none now.
+        #expect(await OtherTools.look(home: nowhere) { nil } == OtherTools.Look(tools: [], isComplete: false))
     }
 }

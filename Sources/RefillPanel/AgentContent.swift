@@ -67,6 +67,10 @@ public struct AgentContent: Equatable, Identifiable, Sendable {
                 Rival(name: tool.name, title: texts(.rivalTitle, names), wayOut: texts(.rivalByMenu, names), command: nil, needsWord: true)
             }
         }
-        if !rivals.isEmpty { (light, status) = (.bad, texts(.agentHasRival)) }
+        if !rivals.isEmpty {
+            (light, status) = (.bad, texts(.agentHasRival))
+            // One is known for certain. Whether there are more matters once this one is dealt with.
+            if health.status == .unchecked { detail = nil }
+        }
     }
 }
