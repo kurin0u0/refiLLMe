@@ -84,6 +84,7 @@
 "banner.missing" = "找不到 {agent}，现在什么都不发。";
 "banner.tooOld" = "{agent} 版本太旧，现在什么都不发。请更新 ChatGPT。";
 "banner.incompatible" = "{agent} 的回答和预期的不一样，现在什么都不发。";
+"banner.unchecked" = "查不到有没有别的工具也在自动继续 {agent}，先什么都不发。";
 "button.choose" = "去选";
 "button.setUp" = "去设置";
 
@@ -121,6 +122,8 @@
 "agent.tooOldDetail" = "现在是 {version}，需要 {oldest} 以上。请更新 ChatGPT。";
 "agent.incompatible" = "用不了";
 "agent.incompatibleDetail" = "它的回答和预期的不一样，所以什么都不发。更新 ChatGPT 或 refiLLMe 也许能解决。";
+"agent.unchecked" = "还没查清";
+"agent.uncheckedDetail" = "查不到有没有别的工具也在自动继续，先什么都不发，几分钟后再查一次。";
 "agent.notSupportedYet" = "还没支持";
 "agent.leftToOther" = "交给别的工具管";
 "agent.hasRival" = "有别的工具在管";

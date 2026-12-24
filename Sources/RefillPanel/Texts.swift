@@ -88,6 +88,7 @@ public struct Texts: Sendable {
         case bannerMissing = "banner.missing"
         case bannerTooOld = "banner.tooOld"
         case bannerIncompatible = "banner.incompatible"
+        case bannerUnchecked = "banner.unchecked"
         case bannerChoose = "button.choose"
         case bannerSetUp = "button.setUp"
 
@@ -125,6 +126,8 @@ public struct Texts: Sendable {
         case agentTooOldDetail = "agent.tooOldDetail"
         case agentIncompatible = "agent.incompatible"
         case agentIncompatibleDetail = "agent.incompatibleDetail"
+        case agentUnchecked = "agent.unchecked"
+        case agentUncheckedDetail = "agent.uncheckedDetail"
         case agentNotSupportedYet = "agent.notSupportedYet"
         case agentLeftToOther = "agent.leftToOther"
         case agentHasRival = "agent.hasRival"

@@ -50,21 +50,26 @@ public struct OtherTools: Sendable {
     /// - Parameters:
     ///   - last: What was found the last time. Still counts when the list of processes cannot be read.
     ///   - processes: The command lines, or nil when nobody knows.
+    /// - Returns: Nil when nobody can tell.
     static func look(
-        home: String = NSHomeDirectory(), last: [OtherTool] = [], processes: () async -> [String]? = runningProcesses
-    ) async -> [OtherTool] {
+        home: String = NSHomeDirectory(), last: [OtherTool]? = nil, processes: () async -> [String]? = runningProcesses
+    ) async -> [OtherTool]? {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: home + "/Library/LaunchAgents")) ?? []
         let loginItems = Set(files.filter { $0.hasSuffix(".plist") }.map { String($0.dropLast(".plist".count)) })
         if let processes = await processes() { return found(processes: processes, loginItems: loginItems) }
         // Two tools at work send twice, so not knowing is no reason to go ahead.
         let certain = found(processes: [], loginItems: loginItems)
+        guard let last else { return certain.isEmpty ? nil : certain }
         return certain + last.filter { !certain.contains($0) }
     }
 
     private static func runningProcesses() async -> [String]? {
+        // Some command lines are very long. A list that has been cut off says nothing about the rest.
+        let most = 1 << 24
         // The Mac may fall asleep in between, and then the first attempt is out of time when it wakes up.
         for _ in 1...2 {
-            if case .ended(0, let output, _) = await Command.run("/bin/ps", ["-axww", "-o", "command="], limit: .seconds(10)) {
+            if case .ended(0, let output, _) = await Command.run("/bin/ps", ["-axww", "-o", "command="], limit: .seconds(10), most: most),
+               output.utf8.count < most {
                 return output.split(separator: "\n").map(String.init)
             }
         }

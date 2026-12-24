@@ -453,12 +453,28 @@ private let t2 = StopID.turn("t2")
         #expect(bench.engine.state.chains["c1"]?.startedTurn == "t3")
     }
 
-    @Test("A turn started by a queued message counts as ours when the queue cannot be read")
+    @Test("E11: with a new turn and a queue that cannot be read, ask again before saying whose turn it is")
     func queueCannotBeRead() {
         var bench = queued()
         bench.on(.turn("t2", at: bench.now))
         bench.on(.looked(t1, .unreadable("no such method")))
+        #expect(bench.outcome(t1) == nil)
+        #expect(bench.wait(60) == [.look(t1, conversation: "c1")])
+        var other = bench
+        bench.on(.looked(t1, .missing))
         #expect(bench.outcome(t1) == .continued)
+
+        // The turn was one the user had queued, and ours is still waiting.
+        other.on(.looked(t1, .unreadable("no such method")))
+        #expect(other.wait(60) == [.look(t1, conversation: "c1")])
+        var third = other
+        #expect(other.on(.looked(t1, .found(item: "q1"))) == [.withdraw(t1, conversation: "c1", item: "q1")])
+        other.on(.withdrawn(t1, .withdrawn))
+        #expect(other.outcome(t1) == .continuedByUser)
+
+        third.on(.looked(t1, .unreadable("no such method")))
+        #expect(third.reason(t1) == .mayStillRun)
+        #expect(third.wait(86400) == [])
     }
 
     @Test("E11: say so when it cannot be taken back")
@@ -675,6 +691,21 @@ private let t2 = StopID.turn("t2")
         #expect(bench.sends(t1) == 1)
     }
 
+    @Test("E11: called off while the command runs, it is looked for as soon as the command has ended", arguments: [
+        SendResult.failed("exit 101"), .unclear("cut short"),
+    ])
+    func cancelWhileSending(result: SendResult) {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        #expect(bench.on(.setPaused(true)) == [])
+        #expect(bench.on(.sent(t1, result)) == [.look(t1, conversation: "c1")])
+        #expect(bench.on(.looked(t1, .found(item: "q3"))) == [.withdraw(t1, conversation: "c1", item: "q3")])
+        bench.on(.withdrawn(t1, .withdrawn))
+        #expect(bench.phase(t1) == .waiting)
+        #expect(bench.sends(t1) == 1)
+    }
+
     @Test("E11: a message whose whereabouts are not known is looked for at once, and again later", arguments: [
         (SendResult.failed("exit 101"), Outcome.skipped as Outcome?), (.unclear("cut short"), nil),
     ])
@@ -856,6 +887,19 @@ private let t2 = StopID.turn("t2")
         var other = reopened(in: phase)
         other.on(.launched)
         #expect(other.on(.caughtUp(.codex)) == [next])
+    }
+
+    @Test("E19: the choice to leave Codex to another tool was saved, but not the list without its conversations")
+    func leftToOther() {
+        for (phase, steps) in [(Phase.waiting, []), (.queued, [.withdraw(t1, conversation: "c1", item: "q1")])] as [(Phase, [Step])] {
+            var bench = reopened(in: phase)
+            bench.engine = Engine(state: bench.engine.state, settings: Bench { $0.unmanaged = [.codex] }.engine.settings)
+            #expect(bench.on(.launched) == steps)
+            bench.on(.withdrawn(t1, .withdrawn))
+            bench.on(.caughtUp(.codex))
+            #expect(bench.wait(7200) == [])
+            #expect(bench.engine.state.records.filter(\.isActive) == [])
+        }
     }
 
     @Test("E9: a message is taken back at once, whatever has happened")
@@ -1138,6 +1182,23 @@ private let t2 = StopID.turn("t2")
         #expect(bench.engine.nextDue() == nil)
         bench.engine.surroundings = Surroundings()
         #expect(bench.on(.blocked(.codex, nil)) == [.askQuota(.codex)])
+    }
+
+    @Test("E16: a queued message is not woken up in vain, and both attempts are kept for later", arguments: 0..<4)
+    func wakesLater(index: Int) {
+        var bench = Bench()
+        bench.on(.stopped(.sample()))
+        bench.reachSending(t1)
+        bench.on(.sent(t1, .queued(item: "q1")))
+        meet(index, &bench)
+        #expect(bench.engine.nextDue() == nil)
+        #expect(bench.wait(3600) == [])
+        bench.engine.surroundings = Surroundings()
+        #expect(bench.on(.blocked(.codex, nil)) == [.wake(t1, conversation: "c1", quietly: true)])
+        #expect(bench.wait(40) == [.wake(t1, conversation: "c1", quietly: false)])
+        bench.wait(5)
+        bench.continues(t1, with: "t2")
+        #expect(bench.outcome(t1) == .continued)
     }
 
     @Test("A closed lid on power is fine")

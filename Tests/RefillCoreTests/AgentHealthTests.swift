@@ -28,6 +28,7 @@ import Testing
 
     @Test("Once the other tool is gone, nothing stands in the way", arguments: [
         (.ready(version: "1"), nil), (.missing, .missing), (.tooOld(version: "1", oldest: "2"), .tooOld), (.incompatible, .incompatible),
+        (.unchecked, .unchecked),
     ] as [(AgentHealth.Status, Block?)])
     func status(status: AgentHealth.Status, block: Block?) {
         #expect(AgentHealth(status).block(.codex, Settings()) == block)

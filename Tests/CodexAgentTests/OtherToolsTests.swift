@@ -42,19 +42,24 @@ import Testing
     func look() async throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("refillme-home-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
-        #expect(await OtherTools.look(home: home.path).isEmpty)
+        #expect(await OtherTools.look(home: home.path) == [])
         let agents = home.appendingPathComponent("Library/LaunchAgents")
         try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
         try Data().write(to: agents.appendingPathComponent("com.unsnooze.daemon.plist"))
-        #expect(await OtherTools.look(home: home.path).map(\.name) == ["unsnooze"])
+        #expect(await OtherTools.look(home: home.path)?.map(\.name) == ["unsnooze"])
+        // Known without the list of processes.
+        #expect(await OtherTools.look(home: home.path) { nil }?.map(\.name) == ["unsnooze"])
     }
 
     @Test("2.1: what was at work stays at work until the list of processes says otherwise")
     func remembers() async throws {
         let nowhere = "/nonexistent-\(UUID().uuidString)"
+        // Nothing was found, which is not the same as nobody knowing.
+        #expect(await OtherTools.look(home: nowhere) { nil } == nil)
+        #expect(await OtherTools.look(home: nowhere, last: []) { nil } == [])
         let found = await OtherTools.look(home: nowhere) { ["/x/codex_auto_resume.py run"] }
-        #expect(found.map(\.name) == ["codex_auto_resume.py"])
+        #expect(found?.map(\.name) == ["codex_auto_resume.py"])
         #expect(await OtherTools.look(home: nowhere, last: found) { nil } == found)
-        #expect(await OtherTools.look(home: nowhere, last: found) { [] }.isEmpty)
+        #expect(await OtherTools.look(home: nowhere, last: found) { [] } == [])
     }
 }
