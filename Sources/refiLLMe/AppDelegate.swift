@@ -11,6 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: AppWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Questions show it. Otherwise macOS gets it from its icon service and waits for the answer. On a Mac with
+        // macOS 26 none came for minutes, and all the while nothing in the app moved.
+        NSApp.applicationIconImage = Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap(NSImage.init(contentsOf:))
         if let command = DeveloperCommand(arguments: CommandLine.arguments) {
             Task {
                 await command.run()
