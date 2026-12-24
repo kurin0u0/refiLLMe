@@ -192,9 +192,13 @@ public actor Runner {
         handle(.test(agent, conversation: conversation, .ends))
     }
 
+    /// False when the note is not on disk. Then nothing goes out, so it is dropped again, unless an earlier message still is out.
     private func writeDownTest(in conversation: String, of agent: Agent) -> Bool {
+        let isFirst = engine.state.tests[conversation] == nil
         handle(.test(agent, conversation: conversation, .sends))
-        return isSaved
+        if isSaved { return true }
+        if isFirst { handle(.test(agent, conversation: conversation, .isGone)) }
+        return false
     }
 
     /// Takes back what a test has left in the queue. Nil when nothing of it can run any more.
@@ -244,7 +248,7 @@ public actor Runner {
                 .sent(.notStarted("the list could not be saved"))
             case .send:
                 .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation) {
-                    await self.engine.isWanted(question.number)
+                    await self.isStillWanted(question.number)
                 })
             case .look:
                 .looked(await connector.findQueued(in: question.conversation))
@@ -253,6 +257,12 @@ public actor Runner {
             }
             handle(.answer(question.number, answer))
         }
+    }
+
+    /// Asked right before the command runs. Getting that far can take a while, for example when Codex was updated.
+    private func isStillWanted(_ number: Int) -> Bool {
+        engine.surroundings = hooks.surroundings()
+        return engine.isWanted(number)
     }
 
     /// Wakes up when the engine next has something to do. Looks at the clock and at the Mac at least once a

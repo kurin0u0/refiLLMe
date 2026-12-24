@@ -89,7 +89,15 @@ final class Notifier: NSObject {
         }
         // News about the same stop takes the place of what was said before.
         let identifier = stop.map { "\($0.id.agent.rawValue).\($0.id.turn)" } ?? "settings"
-        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil)) { @Sendable [weak self] error in
+            guard error != nil else { return }
+            Task { await self?.showUnlessRefused(text) }
+        }
+    }
+
+    /// Something important must not get lost just because the user has not answered yet, or because macOS turns us away.
+    private func showUnlessRefused(_ text: NoticeText) async {
+        if await Self.status() == .notDetermined { showWithoutButtons(text) }
     }
 
     private func showWithoutButtons(_ text: NoticeText) {

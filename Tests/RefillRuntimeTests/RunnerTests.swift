@@ -200,6 +200,24 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(await agent.calls == ["quota", "movedOn c1 t1"])
     }
 
+    @Test("9.1: the network is gone right before the command runs, so it goes out later")
+    func goesOffline() async throws {
+        let runner = try runner()
+        let surroundings = surroundings
+        await agent.whenPreparing { surroundings.value = Surroundings(isOnline: false) }
+        await runner.start()
+        agent.report.yield(.stopped(stop()))
+        #expect(await wait { await runner.snapshot.holds[.codex] == .offline })
+        #expect(await agent.calls == ["quota", "movedOn c1 t1"])
+        #expect(await runner.snapshot.state.records.first?.phase == .waiting)
+        #expect(await runner.snapshot.state.records.first?.attempts == 0)
+
+        await agent.whenPreparing {}
+        surroundings.value = Surroundings()
+        await runner.handle(.tick)
+        #expect(await wait { await runner.snapshot.state.records.first?.phase == .queued })
+    }
+
     @Test("Does nothing before the agent has told what happened in the meantime")
     func waitsForNews() async throws {
         let first = try runner()
@@ -345,6 +363,19 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         await agent.answer(lastTurnWith: .turn(id: "test", .completed))
         guard case .passed = await progress.last else { Issue.record("did not pass"); return }
         #expect(try store.load(now: Date()).state.tests.isEmpty)
+    }
+
+    @Test("9.1: a test that cannot be written down sends nothing, and leaves nothing to take back")
+    func testNotWrittenDown() async throws {
+        let runner = try runner()
+        await runner.start()
+        try FileManager.default.createDirectory(
+            at: folder.url.appendingPathComponent("state.json/x"), withIntermediateDirectories: true
+        )
+        #expect(await Self.test(runner).last == .stuck(at: .send, .notSaved))
+        #expect(await runner.snapshot.state.tests.isEmpty)
+        #expect(await agent.calls.contains { $0.hasPrefix("send") } == false)
+        #expect(await runner.prepareToQuit(within: .seconds(5)) == nil)
     }
 
     @Test("9.1: what a test could not take back goes first, also after a restart", arguments: [WithdrawResult.withdrawn, .gone])

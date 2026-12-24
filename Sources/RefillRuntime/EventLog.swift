@@ -18,8 +18,9 @@ public final class EventLog: @unchecked Sendable {
         self.limit = limit
     }
 
+    /// Takes out what is private, wherever the text comes from.
     public func add(_ text: String, at date: Date = Date()) {
-        let line = Data("\(date.formatted(.iso8601)) \(text)\n".utf8)
+        let line = Data("\(date.formatted(.iso8601)) \(LogText.clean(text))\n".utf8)
         lock.withLock {
             // Nothing depends on this file, so a full disk only costs a few lines.
             if size + line.count > limit { startOver() }
@@ -53,7 +54,7 @@ public final class EventLog: @unchecked Sendable {
             lines.append("\(agent.rawValue): \(health.status)\(others.isEmpty ? "" : ", next to \(others)")")
         }
         lines += snapshot.state.records.map(LogText.record)
-        return lines.joined(separator: "\n") + "\n\n" + contents
+        return lines.map { LogText.clean($0) }.joined(separator: "\n") + "\n\n" + contents
     }
 
     private func open() {
@@ -80,8 +81,8 @@ enum LogText {
     /// Enough to tell conversations apart, too little to open one.
     static func short(_ id: String) -> String { "…" + id.suffix(6) }
 
-    /// Messages from outside can contain anything. Takes out the user's folders and addresses, and whatever is long
-    /// enough to be a key.
+    /// Error messages come from outside and can contain anything. Takes out the user's folders and addresses, and whatever
+    /// is long enough to be a key.
     static func clean(_ text: String, home: String = NSHomeDirectory()) -> String {
         let text = text
             .replacingOccurrences(of: home, with: "~")
@@ -90,7 +91,7 @@ enum LogText {
             .replacing(/[^\s@"'<(]+@[^\s@"'>)]+/, with: "…@…")
             .replacing(/[A-Za-z0-9_\-+=]{24,}/) { short(String($0.output)) }
             .replacing(/\s+/, with: " ")
-        return text.count > 200 ? text.prefix(200) + "…" : text
+        return text.count > 500 ? text.prefix(500) + "…" : text
     }
 
     static func record(_ record: Record) -> String {
@@ -180,15 +181,15 @@ enum LogText {
         case .movedOn(.no): "no"
         case .movedOn(.yes(let turn)): "yes, turn \(short(turn.id))"
         case .sent(.queued(let item)): "queued as \(item.map(short) ?? "?")"
-        case .sent(.notStarted(let reason)): "not started: \(clean(reason))"
-        case .sent(.failed(let reason)): "failed: \(clean(reason))"
-        case .sent(.unclear(let reason)): "unclear: \(clean(reason))"
+        case .sent(.notStarted(let reason)): "not started: \(reason)"
+        case .sent(.failed(let reason)): "failed: \(reason)"
+        case .sent(.unclear(let reason)): "unclear: \(reason)"
         case .looked(.found(let item)): "yes, \(short(item))"
         case .looked(.missing): "no"
         case .withdrawn(.withdrawn): "taken back"
         case .withdrawn(.gone): "no longer in the queue"
-        case .withdrawn(.failed(let reason)): "failed: \(clean(reason))"
-        case .quota(.unreadable(let reason)), .movedOn(.unreadable(let reason)), .looked(.unreadable(let reason)): "unreadable: \(clean(reason))"
+        case .withdrawn(.failed(let reason)): "failed: \(reason)"
+        case .quota(.unreadable(let reason)), .movedOn(.unreadable(let reason)), .looked(.unreadable(let reason)): "unreadable: \(reason)"
         }
     }
 }

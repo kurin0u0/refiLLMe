@@ -123,6 +123,16 @@ struct ConnectionTestTests {
         #expect(await agent.calls.isEmpty)
     }
 
+    @Test("Without a look into the queue nothing is sent, and no note is made")
+    func queueUnreadable() async {
+        await agent.set(waiting: .unreadable("x"))
+        var test = ConnectionTest()
+        test.now = { [notes] in notes.now() }
+        let end = await test.run("hello", in: "c1", through: agent, writeDown: { Issue.record("wrote a note"); return true }) { _ in }
+        #expect(end == .stuck(at: .send, .conversationUnreadable))
+        #expect(await agent.calls.isEmpty)
+    }
+
     @Test("Whether the queue has been seen without a message of the test")
     func leavesNothing() {
         let clean: [ConnectionTest.Progress] = [

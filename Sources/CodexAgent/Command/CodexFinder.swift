@@ -17,6 +17,7 @@ public actor CodexFinder {
     private let clientVersion: String
     private let report: @Sendable (String) -> Void
     private var known: [String: (stamp: FileStamp, version: CodexVersion)] = [:]
+    private var otherTools: [OtherTool] = []
 
     /// What the self-check has found out about a command.
     private struct Trial {
@@ -61,7 +62,8 @@ public actor CodexFinder {
         case .unusable: .incompatible
         case .missing: .missing
         }
-        return AgentHealth(status, otherTools: await OtherTools.look())
+        otherTools = await OtherTools.look(last: otherTools)
+        return AgentHealth(status, otherTools: otherTools)
     }
 
     /// Nil as well when it no longer works the way we know. After an update that is found out first.

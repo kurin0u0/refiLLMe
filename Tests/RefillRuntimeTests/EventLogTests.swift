@@ -11,14 +11,14 @@ struct EventLogTests {
 
     @Test("Old lines go once there are too many, and a new start goes on where the last one ended")
     func size() throws {
-        let line = String(repeating: "x", count: 79)
+        let line = Array(repeating: "x", count: 40).joined(separator: " ")
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         for round in 0..<3 {
             let log = EventLog(folder: folder.url, limit: 1000)
             for number in 0..<10 { log.add("\(round)-\(number) \(line)", at: start) }
         }
         let lines = EventLog(folder: folder.url, limit: 1000).contents.split(separator: "\n")
-        #expect(lines.last?.hasPrefix("2027-01-15T08:00:00Z 2-9 xxx") == true)
+        #expect(lines.last?.hasPrefix("2027-01-15T08:00:00Z 2-9 x x x") == true)
         #expect((9...18).contains(lines.count))
         let numbers = lines.map { $0.split(separator: " ")[1] }
         #expect(numbers == numbers.sorted())
@@ -51,8 +51,23 @@ struct EventLogTests {
     @Test("The user's own folder goes wherever it is, and long messages are cut")
     func home() {
         #expect(LogText.clean("in /private/x/moss/garden", home: "/private/x/moss") == "in ~/…")
-        let long = LogText.clean(String(repeating: "word ", count: 100))
-        #expect(long.count == 201 && long.hasSuffix("…"))
+        let long = LogText.clean(String(repeating: "word ", count: 200))
+        #expect(long.count == 501 && long.hasSuffix("…"))
+    }
+
+    @Test("Nothing gets in or out without being cleaned, whoever writes it")
+    func alwaysCleans() {
+        let log = EventLog(folder: folder.url)
+        log.add("Codex 1.2.3 has changed: no thread 01a2a489-2371-7bb0-92bb-44eb1f2e2fc2 for moss@example.com")
+        log.add("Codex 1.2.3 has changed: /Users/example/My Garden/plan.md")
+        #expect(log.contents.contains("Codex 1.2.3 has changed: no thread …2e2fc2 for …@…\n"))
+        #expect(log.contents.contains("Codex 1.2.3 has changed: ~/…\n"))
+
+        let tool = OtherTool(name: "moss@example.com", exit: .menuBar)
+        let report = log.report(about: "App", health: [.codex: AgentHealth(.ready(version: "1.2.3"), otherTools: [tool])], snapshot: .init())
+        #expect(report.hasPrefix("App\n"))
+        #expect(report.contains("codex: ready(version: \"1.2.3\"), next to …@…\n"))
+        #expect(!report.contains("example"))
     }
 
     @Test("A whole story, without a name")

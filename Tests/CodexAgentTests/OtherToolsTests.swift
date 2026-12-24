@@ -48,4 +48,13 @@ import Testing
         try Data().write(to: agents.appendingPathComponent("com.unsnooze.daemon.plist"))
         #expect(await OtherTools.look(home: home.path).map(\.name) == ["unsnooze"])
     }
+
+    @Test("2.1: what was at work stays at work until the list of processes says otherwise")
+    func remembers() async throws {
+        let nowhere = "/nonexistent-\(UUID().uuidString)"
+        let found = await OtherTools.look(home: nowhere) { ["/x/codex_auto_resume.py run"] }
+        #expect(found.map(\.name) == ["codex_auto_resume.py"])
+        #expect(await OtherTools.look(home: nowhere, last: found) { nil } == found)
+        #expect(await OtherTools.look(home: nowhere, last: found) { [] }.isEmpty)
+    }
 }

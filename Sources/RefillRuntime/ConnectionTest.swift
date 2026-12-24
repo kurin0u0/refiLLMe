@@ -91,15 +91,13 @@ public struct ConnectionTest: Sendable {
         case .none: earlier = nil
         case .unreadable: return end(.stuck(at: .send, .conversationUnreadable))
         }
+        // Before anything is written down, so that a test that ends here leaves no note.
+        let queued = await agent.findQueued(in: conversation)
+        if case .unreadable = queued { return end(.stuck(at: .send, .conversationUnreadable)) }
         guard await writeDown() else { return end(.stuck(at: .send, .notSaved)) }
-        var item: String?
-        switch await agent.findQueued(in: conversation) {
-        case .found(let waiting):
-            // From an earlier test that could not take it back. One is enough.
-            item = waiting
-        case .unreadable:
-            return end(.stuck(at: .send, .conversationUnreadable))
-        case .missing:
+        var item = queued.item
+        // One from an earlier test that could not take it back is enough.
+        if item == nil {
             switch await agent.send(message, to: conversation, ifWanted: isWanted) {
             case .queued(let found): item = found
             case .notStarted: return end(.stuck(at: .send, await isWanted() ? .notSent : .cancelled))
