@@ -62,8 +62,6 @@ public actor Runner {
     private var timer: Task<Void, Never>?
     private var listeners: [Task<Void, Never>] = []
     private var lastSnapshot: Snapshot?
-    /// Conversations that have had a connection test. Its message may still be in the queue if it could not be taken back.
-    private var tested: Set<String> = []
     /// What is on disk.
     private var savedState: State
     private var savedSettings: Settings
@@ -166,17 +164,33 @@ public actor Runner {
         return isMessageLeft ? .message : isSaved ? nil : .unsavedList
     }
 
-    /// The connection test. While it has a conversation, nothing is continued there, so that no second message can go out.
+    /// The connection test. While it has a conversation, nothing is continued there, and its message is written down
+    /// before it goes out, just like a real one.
     public func test(
         _ message: String, in conversation: String, of agent: Agent, with test: ConnectionTest = ConnectionTest(),
         isWanted: @escaping @Sendable () async -> Bool = { true }, report: @escaping @Sendable (ConnectionTest.Progress) -> Void
     ) async {
         guard let connector = connectors[agent] else { return }
         guard engine.state.isFree(conversation, of: agent) else { return report(.stuck(at: .quota, .inList)) }
-        tested.insert(conversation)
-        handle(.testBegan(agent, conversation: conversation))
-        await test.run(message, in: conversation, through: connector, isWanted: isWanted, report: report)
-        handle(.testEnded(agent, conversation: conversation))
+        handle(.test(agent, conversation: conversation, .begins))
+        let end = await test.run(message, in: conversation, through: connector, isWanted: isWanted, writeDown: {
+            await self.writeDownTest(in: conversation, of: agent)
+        }, report: report)
+        if end.leavesNothing { handle(.test(agent, conversation: conversation, .isGone)) }
+        handle(.test(agent, conversation: conversation, .ends))
+    }
+
+    private func writeDownTest(in conversation: String, of agent: Agent) -> Bool {
+        handle(.test(agent, conversation: conversation, .sends))
+        return isSaved
+    }
+
+    /// What a test has left in the queue goes before a real message is sent, or both would run. Nil when nothing is left.
+    private func whyTestRemains(in conversation: String, of agent: Agent, _ connector: any AgentConnector) async -> String? {
+        guard engine.state.tests[conversation] != nil else { return nil }
+        if case .failed(let reason) = await connector.withdraw(nil, from: conversation) { return reason }
+        handle(.test(agent, conversation: conversation, .isGone))
+        return nil
     }
 
     public func stop() {
@@ -199,7 +213,7 @@ public actor Runner {
 
     private func ask(_ question: Question) {
         guard let connector = connectors[question.stop.agent] else { return }
-        let (isSaved, isTested) = (isSaved, tested.contains(question.conversation))
+        let isSaved = isSaved
         Task {
             let answer: Answer = switch question.kind {
             case .quota:
@@ -210,7 +224,7 @@ public actor Runner {
                 // Without a record on disk a crash could lead to a second message, so do not send at all.
                 .sent(.notStarted("the list could not be saved"))
             case .send:
-                if isTested, case .failed(let reason) = await connector.withdraw(nil, from: question.conversation) {
+                if let reason = await whyTestRemains(in: question.conversation, of: question.stop.agent, connector) {
                     .sent(.notStarted(reason))
                 } else {
                     .sent(await connector.send(hooks.message(question.stop.agent), to: question.conversation) {

@@ -16,6 +16,8 @@ private actor PlayedAgent: AgentConnector {
     var waiting = QueueAnswer.missing
     /// One per look, the last one for ever.
     var turns: [LastTurn] = [.turn(id: "old", .completed)]
+    /// The new turn is theirs, and the message stays in the queue.
+    var isUserFaster = false
     private(set) var calls: [String] = []
 
     init(_ change: (isolated PlayedAgent) -> Void = { _ in }) async { change(self) }
@@ -24,7 +26,7 @@ private actor PlayedAgent: AgentConnector {
     func set(send: SendResult, isInQueue: Bool = true) { (sendResult, self.isInQueue) = (send, isInQueue) }
     func set(waiting: QueueAnswer) { self.waiting = waiting }
     func set(withdraw: WithdrawResult) { withdrawResult = withdraw }
-    func set(turns: [LastTurn]) { self.turns = turns }
+    func set(turns: [LastTurn], isUserFaster: Bool = false) { (self.turns, self.isUserFaster) = (turns, isUserFaster) }
 
     func quota() async -> QuotaAnswer { quotaAnswer }
     func movedOn(_: String, from _: String, since _: Date) async -> MovedOnAnswer { .no }
@@ -47,7 +49,11 @@ private actor PlayedAgent: AgentConnector {
 
     func wake(_ conversation: String, quietly: Bool) async { calls.append(quietly ? "wake quietly" : "wake") }
     func idleConversations() async -> [Conversation] { [] }
-    func lastTurn(of _: String) async -> LastTurn { turns.count > 1 ? turns.removeFirst() : turns[0] }
+    func lastTurn(of _: String) async -> LastTurn {
+        let turn = turns.count > 1 ? turns.removeFirst() : turns[0]
+        if case .turn(id: "new", _) = turn, !isUserFaster { (isInQueue, waiting) = (false, .missing) }
+        return turn
+    }
 }
 
 private final class Notes: @unchecked Sendable {
@@ -92,9 +98,44 @@ struct ConnectionTestTests {
         await agent.set(turns: [.turn(id: "old", .completed), .turn(id: "new", .completed)])
         guard case .passed = await run().last else { Issue.record("did not pass"); return }
         #expect(await agent.calls.isEmpty)
+
+        await agent.set(waiting: .found(item: "q0"))
         await agent.set(turns: [.turn(id: "old", .completed)])
         #expect(await run().last == .stuck(at: .start, .notStarted(isTakenBack: true)))
         #expect(await agent.calls == ["wake quietly", "wake", "withdraw c1 q0"])
+    }
+
+    @Test("The user starts a turn before the message is taken", arguments: [
+        (.withdrawn, .stuck(at: .start, .busy)), (.failed("x"), .stuck(at: .start, .notStarted(isTakenBack: false))),
+    ] as [(WithdrawResult, ConnectionTest.Progress)])
+    func userIsFaster(result: WithdrawResult, expected: ConnectionTest.Progress) async {
+        await agent.set(turns: [.turn(id: "old", .completed), .turn(id: "new", .completed)], isUserFaster: true)
+        await agent.set(withdraw: result)
+        #expect(await run().last == expected)
+        #expect(await agent.calls == ["send c1 hello", "withdraw c1 q1"])
+    }
+
+    @Test("Without a note on disk nothing is sent")
+    func notSaved() async {
+        var test = ConnectionTest()
+        test.now = { [notes] in notes.now() }
+        #expect(await test.run("hello", in: "c1", through: agent, writeDown: { false }) { _ in } == .stuck(at: .send, .notSaved))
+        #expect(await agent.calls.isEmpty)
+    }
+
+    @Test("Whether the queue has been seen without a message of the test")
+    func leavesNothing() {
+        let clean: [ConnectionTest.Progress] = [
+            .passed(after: 1), .stuck(at: .send, .notSent), .stuck(at: .send, .cancelled), .stuck(at: .send, .notStarted(isTakenBack: true)),
+            .stuck(at: .start, .busy), .stuck(at: .start, .cancelled), .stuck(at: .answer, .tooSlow),
+        ]
+        #expect(clean.filter { !$0.leavesNothing } == [])
+        let unclear: [ConnectionTest.Progress] = [
+            .at(.start), .stuck(at: .quota, .quotaUnreadable), .stuck(at: .quota, .inList), .stuck(at: .send, .busy), .stuck(at: .send, .notSaved),
+            .stuck(at: .send, .conversationUnreadable), .stuck(at: .send, .notStarted(isTakenBack: false)),
+            .stuck(at: .start, .notStarted(isTakenBack: false)),
+        ]
+        #expect(unclear.filter(\.leavesNothing) == [])
     }
 
     @Test("Nothing is sent when it cannot work anyway")

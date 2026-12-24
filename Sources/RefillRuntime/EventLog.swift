@@ -123,8 +123,7 @@ enum LogText {
         case .setPaused(let isPaused): return isPaused ? "user: pause" : "user: resume"
         case .changeSettings(let settings): return "user: settings, " + self.settings(settings)
         case .setQuitting(let isQuitting): return isQuitting ? "quitting" : "not quitting after all"
-        case .testBegan(let agent, let conversation): return "\(agent.rawValue) \(short(conversation)): test began"
-        case .testEnded(let agent, let conversation): return "\(agent.rawValue) \(short(conversation)): test ended"
+        case .test(let agent, let conversation, let step): return "\(agent.rawValue) \(short(conversation)): test \(step)"
         case .launched: return "launched"
         case .caughtUp(let agent): return "\(agent.rawValue): all logs read"
         case .blocked(let agent, let block): return "\(agent.rawValue): \(block.map { "blocked, \($0)" } ?? "not blocked")"

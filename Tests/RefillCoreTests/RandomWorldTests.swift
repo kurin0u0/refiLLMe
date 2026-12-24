@@ -179,9 +179,10 @@ private struct World {
         else { return }
         let item = name("test")
         test = (key, item)
-        feed(.testBegan(.codex, conversation: key))
+        feed(.test(.codex, conversation: key, .begins))
+        feed(.test(.codex, conversation: key, .sends))
         later(.testMessage(item, key), within: 30)
-        pending.append((now + Double.random(in: 30...200, using: &random), .event(.testEnded(.codex, conversation: key))))
+        pending.append((now + Double.random(in: 30...200, using: &random), .event(.test(.codex, conversation: key, .ends))))
     }
 
     mutating func changeSurroundings() {
@@ -231,11 +232,13 @@ private struct World {
             now = max(now, next)
             if let index = pending.indices.filter({ pending[$0].at <= now }).min(by: { pending[$0].at < pending[$1].at }) {
                 switch pending.remove(at: index).what {
-                case .event(.testEnded(let agent, let key)): endTest(agent, key)
+                case .event(.test(_, let key, .ends)): endTest(key)
                 case .event(let event): feed(event)
                 case .command(let id, let key, let number): run(id, key, number)
                 case .message(let item, let id, let key): enter(item, id, key)
-                case .testMessage(let item, let key): conversations[key]?.queue.append((item, nil))
+                case .testMessage(let item, let key):
+                    if conversations[key]?.ours.isEmpty == false { problems.append("\(item) queued next to a real message") }
+                    conversations[key]?.queue.append((item, nil))
                 }
             } else {
                 let before = engine.state
@@ -257,11 +260,16 @@ private struct World {
         pending.append((now + Double.random(in: 0...seconds, using: &random), what))
     }
 
-    /// Takes the message back if it still waits.
-    mutating func endTest(_ agent: Agent, _ key: String) {
-        conversations[key]?.queue.removeAll { $0.item == test?.item }
+    /// Takes the message back if it still waits. That does not always work.
+    mutating func endTest(_ key: String) {
+        if isCalm || chance(70) { clearTest(key) }
         test = nil
-        feed(.testEnded(agent, conversation: key))
+        feed(.test(.codex, conversation: key, .ends))
+    }
+
+    mutating func clearTest(_ key: String) {
+        conversations[key]?.queue.removeAll { $0.item.hasPrefix("test") }
+        feed(.test(.codex, conversation: key, .isGone))
     }
 
     mutating func feed(_ event: Event) {
@@ -346,11 +354,19 @@ private struct World {
     }
 
     mutating func enter(_ item: String, _ id: StopID, _ key: String) {
+        if conversations[key]?.queue.contains(where: { $0.item.hasPrefix("test") }) == true {
+            problems.append("\(id.turn) queued next to a test message")
+        }
         conversations[key]?.queue.append((item, id))
         entered[id, default: 0] += 1
     }
 
     mutating func run(_ id: StopID, _ key: String, _ number: Int) {
+        // Like the runner: what a test has left behind goes first.
+        if engine.state.tests[key] != nil {
+            guard isCalm || chance(80) else { return later(.answer(number, .sent(.notStarted("test"))), within: 5) }
+            clearTest(key)
+        }
         guard engine.isWanted(number) else { return later(.answer(number, .sent(.notStarted("not wanted"))), within: 0) }
         let item = name("m")
         /// The message goes out at some moment before the answer, or not at all.

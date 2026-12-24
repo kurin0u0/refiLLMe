@@ -61,6 +61,7 @@ private extension ConnectionTest.Trouble {
         case .quotaUnreadable: .testQuotaUnreadable
         case .conversationUnreadable: .testConversationUnreadable
         case .busy: .testBusy
+        case .notSaved: .bannerNotSaved
         case .notSent: .testNotSent
         case .notStarted(isTakenBack: true): .testNotStarted
         case .notStarted(isTakenBack: false): .testMayStillRun

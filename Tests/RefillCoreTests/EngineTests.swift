@@ -1193,7 +1193,8 @@ private let t2 = StopID.turn("t2")
     @Test("A stop there waits until the test is over, others do not")
     func waits() {
         var bench = Bench()
-        bench.on(.testBegan(.codex, conversation: "c1"))
+        bench.on(.test(.codex, conversation: "c1", .begins))
+        bench.on(.test(.codex, conversation: "c1", .sends))
         bench.on(.stopped(.sample()))
         #expect(bench.phase(t1) == .waiting)
         // No timer either: there is nothing to do before the test is over.
@@ -1208,7 +1209,8 @@ private let t2 = StopID.turn("t2")
         bench.on(.sent(t2, .queued(item: "q2")))
         #expect(bench.phase(t1) == .waiting)
 
-        #expect(bench.on(.testEnded(.codex, conversation: "c1")) == [.askQuota(.codex)])
+        bench.on(.test(.codex, conversation: "c1", .isGone))
+        #expect(bench.on(.test(.codex, conversation: "c1", .ends)) == [.askQuota(.codex)])
         bench.on(.quota(.codex, .available))
         bench.on(.movedOn(t1, .no))
         #expect(bench.sends(t1) == 1)
@@ -1217,13 +1219,32 @@ private let t2 = StopID.turn("t2")
     @Test("Its message counts as going on by hand")
     func movesOn() {
         var bench = Bench()
-        bench.on(.testBegan(.codex, conversation: "c1"))
+        bench.on(.test(.codex, conversation: "c1", .begins))
         bench.on(.stopped(.sample()))
         bench.on(.turn("t2", at: bench.now + 5))
         #expect(bench.outcome(t1) == .continuedByUser)
-        bench.on(.testEnded(.codex, conversation: "c1"))
+        bench.on(.test(.codex, conversation: "c1", .ends))
         bench.wait(2 * 3600)
         #expect(bench.sends(t1) == 0)
+    }
+
+    @Test("The app goes down during a test: its message may still turn up for a while")
+    func crash() {
+        var bench = Bench()
+        bench.on(.stopped(.sample(resetsIn: -120)))
+        bench.on(.setPaused(true))
+        bench.on(.test(.codex, conversation: "c1", .sends))
+        let sentAt = bench.now
+        bench.engine = Engine(state: bench.engine.state, settings: bench.engine.settings)
+        bench.on(.launched)
+        bench.on(.caughtUp(.codex))
+        bench.now += 30
+        #expect(bench.on(.setPaused(false)) == [])
+        #expect(bench.engine.nextDue() == sentAt + 180)
+        #expect(bench.wait(150) == [.askQuota(.codex)])
+        #expect(bench.engine.state.tests == ["c1": sentAt])
+        bench.on(.test(.codex, conversation: "c1", .isGone))
+        #expect(bench.engine.state.tests.isEmpty)
     }
 
     @Test("Only a conversation that is not in the list is free for it")

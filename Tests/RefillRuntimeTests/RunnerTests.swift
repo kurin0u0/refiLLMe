@@ -322,23 +322,39 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(await wait { await agent.calls.contains("movedOn c1 t1") })
     }
 
-    @Test("10.1: a test message that could not be taken back goes before the real one is sent")
+    @Test("9.1: the test is written down before its message goes out. What it could not take back goes first, also after a restart")
     func leftFromTest() async throws {
-        let runner = try runner()
-        await runner.start()
+        var timing = Timing()
+        timing.answerLimit = 2
+        let first = Runner(
+            contents: try store.load(now: Date()), store: store, connectors: [agent], hooks: .init(message: { _ in "go on" }), timing: timing
+        )
+        await first.start()
         await agent.answer(withdrawWith: .failed("no answer"))
-        let isWanted = Box(true)
-        await agent.whenSending { isWanted.value = false }
-        #expect(await Self.test(runner, isWanted: isWanted).last == .stuck(at: .start, .notStarted(isTakenBack: false)))
+        let (isWanted, isOnDisk, store) = (Box(true), Box(false), store)
+        await agent.whenSending {
+            isOnDisk.value = (try? store.load(now: Date()).state.tests["c1"]) != nil
+            isWanted.value = false
+        }
+        #expect(await Self.test(first, isWanted: isWanted).last == .stuck(at: .start, .notStarted(isTakenBack: false)))
+        #expect(isOnDisk.value)
+        await first.stop()
 
-        await runner.handle(.stopped(stop()))
-        #expect(await wait { await runner.snapshot.state.records.first?.attempts == 1 })
-        #expect(await agent.calls.last == "withdraw c1 ?")
-        #expect(await agent.calls.count { $0.hasPrefix("send") } == 1)
+        let later = FakeAgent()
+        await later.answer(withdrawWith: .failed("no answer"))
+        let second = Runner(
+            contents: try store.load(now: Date()), store: store, connectors: [later], hooks: .init(message: { _ in "go on" }), timing: timing
+        )
+        await second.start()
+        await second.handle(.stopped(stop()))
+        #expect(await wait { await second.snapshot.state.records.first?.attempts == 1 })
+        #expect(await later.calls == ["quota", "movedOn c1 t1", "withdraw c1 ?"])
 
-        await agent.answer(withdrawWith: .gone)
-        await runner.handle(.continueNow(StopID(agent: .codex, turn: "t1")))
-        #expect(await wait { await agent.calls.suffix(2) == ["withdraw c1 ?", "send c1 go on"] })
+        await later.answer(withdrawWith: .gone)
+        await second.handle(.continueNow(StopID(agent: .codex, turn: "t1")))
+        #expect(await wait { await later.calls.last == "send c1 go on" })
+        #expect(await later.calls.dropLast().last == "withdraw c1 ?")
+        #expect(try store.load(now: Date()).state.tests.isEmpty)
     }
 
     @Test("Tells the interface only when something changed")

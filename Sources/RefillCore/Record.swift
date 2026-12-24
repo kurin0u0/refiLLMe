@@ -135,6 +135,8 @@ public struct State: Codable, Equatable, Sendable {
     public var records: [Record] = []
     /// By conversation.
     public var chains: [String: Chain] = [:]
+    /// When the connection test last sent something to a conversation, as long as that may still be in the queue.
+    public var tests: [String: Date] = [:]
 
     public init() {}
 
@@ -144,6 +146,7 @@ public struct State: Codable, Equatable, Sendable {
         try values.read(&isPaused, .isPaused)
         try values.read(&records, .records)
         try values.read(&chains, .chains)
+        try values.read(&tests, .tests)
     }
 
     /// Nothing is waiting or on its way in this conversation, so the connection test may use it.
