@@ -144,7 +144,8 @@ struct OneConversationTests {
         ("workspace-write", "{}", .unreadable),
         ("workspace-write", #"{"granular":{}}"#, .unreadable),
         ("workspace-write", #"{"something-new":{"rules":true}}"#, .unreadable),
-        ("danger-full-access", nil, .full),
+        ("danger-full-access", nil, .unreadable),
+        ("danger-full-access", #""something-new""#, .unreadable),
     ])
     func access(sandbox: String?, approval: String?, expected: Access) throws {
         let fake = try FakeSessions()

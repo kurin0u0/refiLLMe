@@ -70,6 +70,13 @@ struct EventLogTests {
         #expect(!report.contains("example"))
     }
 
+    @Test("What an earlier version has let through does not get out either")
+    func cleansOldLines() throws {
+        let file = folder.url.appendingPathComponent("refillme.log")
+        try Data("2027-01-15T08:00:00Z no plan.md in /Users/example/My Garden\n2027-01-15T08:00:01Z moss@example.com\n".utf8).write(to: file)
+        #expect(EventLog(folder: folder.url).contents == "2027-01-15T08:00:00Z no plan.md in ~/…\n2027-01-15T08:00:01Z …@…\n")
+    }
+
     @Test("A whole story, without a name")
     func story() async throws {
         let log = EventLog(folder: folder.url)

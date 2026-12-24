@@ -344,6 +344,32 @@ private final class Box<Value: Sendable>: @unchecked Sendable {
         #expect(await wait { await agent.calls.contains("movedOn c1 t1") })
     }
 
+    @Test("2.3: the test sends nothing either once another tool has turned up, or while the Mac sleeps", arguments: [
+        Event.blocked(.codex, .otherTool("Codex Reset")), .blocked(.codex, .unchecked), .tick,
+    ])
+    func obstacleDuringTest(event: Event) async throws {
+        let runner = try runner()
+        await runner.start()
+        await agent.whenPreparing { [surroundings] in
+            if event == .tick { surroundings.value.isOnline = false }
+            await runner.handle(event)
+        }
+        #expect(await Self.test(runner).last == .stuck(at: .send, .notSent))
+        #expect(await !agent.calls.contains { $0.hasPrefix("send") })
+        #expect(await runner.snapshot.state.tests.isEmpty)
+    }
+
+    @Test("10.1: the user can still run the test during a pause")
+    func testDuringPause() async throws {
+        let runner = try runner()
+        await runner.start()
+        await runner.handle(.setPaused(true))
+        async let progress = Self.test(runner)
+        #expect(await wait { await agent.calls.contains("send c1 hello") })
+        await agent.answer(lastTurnWith: .turn(id: "test", .completed))
+        guard case .passed = await progress.last else { Issue.record("did not pass"); return }
+    }
+
     /// Cancelled when its message is already out, and Codex does not answer when it should give it back.
     private func leaveMessageOfTest(in runner: Runner) async {
         await agent.answer(withdrawWith: .failed("no answer"))

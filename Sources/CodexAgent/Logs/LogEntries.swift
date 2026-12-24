@@ -156,10 +156,10 @@ struct ContextPayload: Decodable {
     }
 
     var access: Access {
-        let sandbox = sandbox_policy?.type
-        let profile = permission_profile?.type
-        if sandbox == "danger-full-access" || profile == "disabled" { return .full }
+        // First of all, because a word we do not know means that Codex has changed. Then nothing here is certain.
         guard approval_policy?.isKnown == true else { return .unreadable }
+        let sandbox = sandbox_policy?.type
+        if sandbox == "danger-full-access" || permission_profile?.type == "disabled" { return .full }
         switch sandbox {
         case "read-only", "workspace-write": return .limited
         default: return .unreadable
