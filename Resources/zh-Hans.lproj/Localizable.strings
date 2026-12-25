@@ -216,7 +216,7 @@
 "settings.hours" = "{count} 小时";
 "settings.general" = "通用";
 "settings.showsCharacters" = "显示角色";
-"settings.charactersCredit" = "大小姐和猫的形象来自 [ZipZipPipe](https://space.bilibili.com/4168597)，不可商用。绿色 GPT 是为 refiLLMe 新画的。";
+"settings.charactersCredit" = "大小姐和猫的形象来自 [ZipZipPipe](https://space.bilibili.com/4168597)，不可商用。GPT 来自 [AI 算法对抗大赛](https://github.com/chen-006/meow-ai-arena)：角色形象设计参考小叶子XIYZ（B 站），美术和制作喵了个猫了个咪了个猫。";
 "settings.openAtLogin" = "登录时打开";
 "settings.loginNeedsApproval" = "还要在系统设置的「登录项」里打开 refiLLMe。";
 "settings.loginImpossible" = "先把 refiLLMe 拖进「应用程序」文件夹，再从那里打开。";

@@ -80,13 +80,13 @@
 代码是 MIT，角色图不是，分开放、分开写。
 
 - 大小姐和猫：形象和画风来自 [ZipZipPipe](https://space.bilibili.com/4168597) 的 AI 拟人系列。作者写明[图是开源的，可以拿去再创作](https://www.bilibili.com/video/BV1bARXBYEZz/)，[要署名，不可商用](https://www.pixiv.net/artworks/148186519)。
-- 表情由 ChatGPT 照原图重画。原图上像公司标志的花和星星，换成了山茶花和气泡。
-- 绿色 GPT 是照我们写的设定用 ChatGPT 画的，画风参考同一套。
+- 表情由 ChatGPT 照原图重画，头饰照原作：大小姐是橙色的菊花，猫是彩虹色的四角星。第一版换成过山茶花和气泡，Owner 2026-12-25 要求改回原作。
+- 绿色 GPT：用 [AI 算法对抗大赛](https://github.com/chen-006/meow-ai-arena) 里 GPT 大姐 Astra 的三张表情图（犯困、开心、思考），MIT 许可，要写两行署名并附仓库链接：角色形象设计参考：小叶子XIYZ（B 站）；美术和制作：喵了个猫了个咪了个猫。只裁切、缩放，不改画。表情图只到胸口，所以她比另外两位站得低一点，下边藏在柜台后面。Owner 2026-12-25 选的。
 - 茶屋、柜台、杯子是自己画的，跟代码一样是 MIT。
 
-[`Resources/Characters/LICENSE.md`](../../../Resources/Characters/LICENSE.md) 写清来源和条件，跟图片一起打进 App；两份 README 的「许可证」一节、设置页的署名各写一句。refiLLMe 哪天收费，或者有人拿去卖，这个文件夹要先换掉。
+[`Resources/Characters/LICENSE.md`](../../../Resources/Characters/LICENSE.md) 写清来源和条件，跟图片一起打进 App，GPT 那份 MIT 全文附在它的末尾；两份 README 的「许可证」一节、设置页的署名各写一句。refiLLMe 哪天收费，或者有人拿去卖，这个文件夹要先换掉。
 
-App 里不出现 OpenAI、Anthropic、Google 的标志，文字只写 Codex 和 Antigravity。
+App 的名字、图标和文字里不用 OpenAI、Anthropic、Google 的标志，文字只写 Codex 和 Antigravity。三位的头饰照原作画成像各家标志的样子（大小姐的菊花、猫的四角星、GPT 的徽章）：这些公司没有认可过，有被要求撤下的风险，真遇到了就换图。Owner 2026-12-25 要求照原作。
 
 ## 6. 怎么算做好
 
