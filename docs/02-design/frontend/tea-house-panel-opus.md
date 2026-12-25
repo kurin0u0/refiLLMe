@@ -84,7 +84,7 @@
 - 绿色 GPT：用 [AI 算法对抗大赛](https://github.com/chen-006/meow-ai-arena) 里 GPT 大姐 Astra 的三张表情图（犯困、开心、思考），MIT 许可，要写两行署名并附仓库链接：角色形象设计参考：小叶子XIYZ（B 站）；美术和制作：喵了个猫了个咪了个猫。只裁切、缩放，不改画。表情图只到胸口，所以她比另外两位站得低一点，下边藏在柜台后面。Owner 2026-12-25 选的。
 - 茶屋、柜台、杯子是自己画的，跟代码一样是 MIT。
 
-[`Resources/Characters/LICENSE.md`](../../../Resources/Characters/LICENSE.md) 写清来源和条件，跟图片一起打进 App，GPT 那份 MIT 全文是同一个文件夹里的 `MIT-meow-ai-arena.txt`；两份 README 的「许可证」一节、设置页的署名各写一句。refiLLMe 哪天收费，或者有人拿去卖，这个文件夹要先换掉。
+[`Resources/Characters/LICENSE.md`](../../../Resources/Characters/LICENSE.md) 写清来源和条件，跟图片一起打进 App，GPT 那份 MIT 全文附在它的末尾；两份 README 的「许可证」一节、设置页的署名各写一句。refiLLMe 哪天收费，或者有人拿去卖，这个文件夹要先换掉。
 
 App 的名字、图标和文字里不用 OpenAI、Anthropic、Google 的标志，文字只写 Codex 和 Antigravity。三位的头饰照原作画成像各家标志的样子（大小姐的菊花、猫的四角星、GPT 的徽章）：这些公司没有认可过，有被要求撤下的风险，真遇到了就换图。Owner 2026-12-25 要求照原作。
 
