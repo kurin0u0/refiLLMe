@@ -63,6 +63,6 @@ refiLLMe 是一个免费开源的 Mac 菜单栏 App，把这一下给它们俩�
 
 ## 许可证
 
-代码用 [MIT](LICENSE) 许可证。角色图不是：大小姐和猫的形象来自 [ZipZipPipe](https://space.bilibili.com/4168597)，要署名，不可商用；GPT 来自 [AI 算法对抗大赛](https://github.com/chen-006/meow-ai-arena)，MIT 许可，角色形象设计参考小叶子XIYZ，美术和制作喵了个猫了个咪了个猫。详细见[图片的许可](Resources/Characters/LICENSE.md)。
+代码用 [MIT](LICENSE) 许可证。角色图另有条件：大小姐和猫的形象来自 [ZipZipPipe](https://space.bilibili.com/4168597)，要署名，不可商用；GPT 来自 [AI 算法对抗大赛](https://github.com/chen-006/meow-ai-arena)，MIT 许可，角色形象设计参考：小叶子XIYZ（B 站），美术和制作：喵了个猫了个咪了个猫。详细见[图片的许可](Resources/Characters/LICENSE.md)。
 
 refiLLMe 是独立项目，和 OpenAI、Anthropic、Google 没有关系，也没有得到它们的认可。产品名、商标和标志归各自的所有者。

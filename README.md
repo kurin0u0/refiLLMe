@@ -63,6 +63,6 @@ Say it out loud: *refill me*. The quota is your cup, the reset is the refill, an
 
 ## License
 
-The code is under the [MIT License](LICENSE). The characters are not: the hostess and the cat are by [ZipZipPipe](https://space.bilibili.com/4168597), who asks to be named and does not allow commercial use. The GPT comes from [meow-ai-arena](https://github.com/chen-006/meow-ai-arena) under the MIT License; character design reference: 小叶子XIYZ, art: 喵了个猫了个咪了个猫. [More about the pictures](Resources/Characters/LICENSE.md).
+The code is under the [MIT License](LICENSE). The characters come with conditions of their own: the hostess and the cat are by [ZipZipPipe](https://space.bilibili.com/4168597), who asks to be named and does not allow commercial use. The GPT comes from [meow-ai-arena](https://github.com/chen-006/meow-ai-arena) under its MIT License; character design reference: 小叶子XIYZ (Bilibili), art and production: 喵了个猫了个咪了个猫. [More about the pictures](Resources/Characters/LICENSE.md).
 
 refiLLMe is an independent project, not affiliated with or endorsed by OpenAI, Anthropic or Google. Product names, trademarks and logos belong to their owners.
