@@ -33,3 +33,4 @@
 - 新增：面板换成「续杯茶屋」：大小姐、绿色 GPT 和猫守着柜台，杯子随着等待的时间慢慢变满，每个对话是一张茶单；设置里可以关掉角色。角色图不是 MIT，来源和条件见 [LICENSE](Resources/Characters/LICENSE.md)（#14）
 - 修复：ChatGPT 复查 #8 到 #11 留下的 5 处：审批设置读不出来时，沙箱写着完全访问也只提醒；队列一时读不出来，隔一分钟再看，三次都不行才请用户处理，断网时也数次数；测试按钮启动命令前再看一眼有没有别的工具、断没断网；导出日志时整份再清一遍（#16，节点 codex-auto-continue）
 - 变更：茶屋里的 GPT 换成 [AI 算法对抗大赛](https://github.com/chen-006/meow-ai-arena) 的 GPT 大姐 Astra（MIT，角色形象设计参考：小叶子XIYZ（B 站）；美术和制作：喵了个猫了个咪了个猫），署名和 MIT 全文跟图片放在一起；大小姐和猫的头饰改回原作的菊花和四角星（#19）
+- 新增：[Antigravity 自动继续的合成方案](docs/02-design/backend/antigravity-auto-continue-final-opus.md)，合成自 Claude、Gemini、ChatGPT 三份独立写的方案。Owner 12 月 24 日拍板，还没有代码（#15，节点 antigravity-auto-continue）
