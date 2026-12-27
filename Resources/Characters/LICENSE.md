@@ -1,13 +1,13 @@
 # The characters are not under the MIT License of refiLLMe
 
-The code of refiLLMe is. These pictures come with conditions of their own: **name the artists, and do not sell the hostess and the cat.** The same goes for every picture that shows them, like the panel in the READMEs.
+The code of refiLLMe is. These pictures come with conditions of their own: **name the artists, and no commercial use of the hostess and the cat.** The same goes for every picture that shows them, like the panel in the READMEs.
 
 | Pictures | Where they come from |
 | --- | --- |
-| `host-*`, `antigravity-*` | The hostess and the cat are characters by [ZipZipPipe](https://space.bilibili.com/4168597). The artist [lets others use and rework them](https://www.bilibili.com/video/BV1bARXBYEZz/), as long as they [name the artist and do not sell them](https://www.pixiv.net/artworks/148186519). Redrawn for refiLLMe with ChatGPT in new poses, with the ornaments of the originals: a chrysanthemum for the hostess, four-pointed stars for the cat. |
+| `host-*`, `antigravity-*` | The hostess and the cat are characters by [ZipZipPipe](https://space.bilibili.com/4168597). The artist [lets others use and rework them](https://www.bilibili.com/video/BV1bARXBYEZz/), as long as they [name the artist and make no commercial use of them](https://www.pixiv.net/artworks/148186519). Redrawn for refiLLMe with ChatGPT in new poses, with the ornaments of the originals: a chrysanthemum for the hostess, four-pointed stars for the cat. |
 | `codex-*` | The GPT comes from [meow-ai-arena](https://github.com/chen-006/meow-ai-arena), whose pictures are under the MIT License, in full [at the end of this file](#mit-license-of-meow-ai-arena). Character design reference: 小叶子XIYZ (Bilibili); art and production: 喵了个猫了个咪了个猫. Her expressions are only cut out and placed, not redrawn. |
 
-To sell refiLLMe, or anything made from it, put other pictures of the hostess and the cat here first. The GPT may stay, with the two lines of credit above and the MIT notice. Every picture is a layer of 680 × 294 pixels, drawn over `Resources/TeaHouse/back-*.webp` and behind `counter-*.webp`. Keep the names and nothing in the code has to change.
+To use refiLLMe, or anything made from it, commercially, put other pictures of the hostess and the cat here first. The GPT may stay, with the two lines of credit above, the link to the repository and the MIT notice. Every picture is a layer of 680 × 294 pixels, drawn over `Resources/TeaHouse/back-*.webp` and behind `counter-*.webp`. Keep the names and nothing in the code has to change.
 
 As in the originals, the ornaments in their hair are drawn after the logos of companies: the chrysanthemum, the star and the GPT's badge. The companies have not approved them, and refiLLMe is not affiliated with them.
 
@@ -19,7 +19,7 @@ As in the originals, the ornaments in their hair are drawn after the logos of co
 
 GPT 来自 [AI 算法对抗大赛（meow-ai-arena）](https://github.com/chen-006/meow-ai-arena)，图是 MIT 许可，全文附在[本文件末尾](#mit-license-of-meow-ai-arena)。角色形象设计参考：小叶子XIYZ（B 站）；美术和制作：喵了个猫了个咪了个猫。表情图只做了裁切和摆放，没有重画。
 
-要拿 refiLLMe 去卖，先把大小姐和猫的图换掉；GPT 可以留着，但上面两行署名和 MIT 全文也要留着。文件名和尺寸不变，代码就不用改。
+要拿 refiLLMe 或用它做的东西商用，先把大小姐和猫的图换掉；GPT 可以留着，但上面两行署名、仓库链接和 MIT 全文也要留着。文件名和尺寸不变，代码就不用改。
 
 三位头上的菊花、四角星和 GPT 的徽章，照原作画成各家公司标志的样子，没有得到这些公司的认可，refiLLMe 和它们也没有关系。
 
