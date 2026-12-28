@@ -2,9 +2,9 @@
 
 ## 三句话总结
 
-1. **加粗的几条对不对得上**：第 2 项（`lastUserInput` 标记）带 `--as-user` 时完全对得上；第 1 项（忙时 `send-message`）不会打断正在跑的命令或流式输出、退出码为 `0`，但消息会排在当前步骤后并在同回合注入下一拍（`invocationNum` 不归零，且紧接着的 `PreInvocation` 仍残留旧 `lastUserInput`，直到 `PostInvocation`/`Stop` 才更新）；**第 3 项（刚被用户点停止）对不上方案预期**——界面点停止（`User cancelled agent execution`）**完全不触发 `Stop`（也不触发 `PostInvocation`）**，不过停止数分钟后再发 `send-message --as-user` 可以正常开新回合；第 12 项（锁屏冷启动）脚本已按审阅修订并通过校验，待通知「可以跑」后再启动。
-2. **方案里哪几句要改**：（a）第 3 节「用户点停止是 `USER_CANCELED`」需修正——桌面版 2.43.1 点停止不发 `Stop`，只留「有 `PreInvocation` 无 `Stop`」悬空态；（b）第 3 节「模型和权限不变」存在两处重大偏差——**模型方面**：不带 `--model` 调用 `send-message --as-user` 会退回创建时的 `staticConfig.planModel`，但实测可直接把 hook 里的 `modelName`（如 `gemini-4-hydrogen-medium`、`claude-sonnet-5-5-medium`）传给 `--model=<X>` 精确锁定模型（注意不存在的模型名不会报错，而是静默回退到 `gemini-4-hydrogen-tiered-high`）；**权限方面（高危待对照）**：`T1` 界面已切为 `Request Review`，但 sidecar 发出的 `curl -sI https://example.com`、非工作区 `touch` 以及显式 `BypassSandbox=true` 的 `echo` **三条命令全部在未弹窗审批的情况下直接执行退出码 `0`**，待界面发同一句做对照确认是 sidecar 发消息绕过界面权限还是 `new-conversation` 对话本身忽略界面权限；（c）第 3 节「认出是哪一次」需补明 `Stop` 无 `invocationNum`/`initialNumSteps`、`Stop` 续跑与忙时排队注入都不归零 `invocationNum`、无 `--as-user` 不更新 `lastUserInput`；（d）第 7/8/9/10 节：发往已归档对话不报错且真实开工；`get-conversation-metadata` 是创建快照不随界面改权限变化；单改 `sidecar.py` 不重启（改 `plugin.json` 90~138 ms `SIGINT` 重启），删插件不删 `sidecar_data/`；空闲对话和标题走后备方案。
-3. **用掉了多少额度**：本次摸底在新建测试对话 `T1`、`T2` 及其 2 个子代理上共消耗 **68 次**模型调用，包括 **61 次** `gemini-3.5-flash-lite`、**4 次** `gemini-4-hydrogen-medium`（含 1 次中途取消）、**2 次** `claude-sonnet-5-5-medium` 与 **1 次** `gemini-4-hydrogen-tiered-high`（此外包含本负责人主会话本身的 Gemini Neon 对话消耗）。
+1. **加粗的几条对不对得上**：第 2 项（`lastUserInput` 标记）带 `--as-user` 时完全对得上；第 1 项（忙时 `send-message`）不会打断正在跑的命令或流式输出、退出码为 `0`，但消息会排在当前步骤后并在同回合注入下一拍（`invocationNum` 不归零，且紧接着的 `PreInvocation` 仍残留旧 `lastUserInput`，直到 `PostInvocation`/`Stop` 才更新）；**第 3 项（刚被用户点停止）对不上方案预期**——界面点停止（`User cancelled agent execution`）**完全不触发 `Stop`（也不触发 `PostInvocation`）**，不过停止数分钟后再发 `send-message --as-user` 可以正常开新回合；第 12 项（锁屏冷启动）脚本已按审阅修订并通过校验，待冷启动实跑完成后另开小 PR 补充结果。
+2. **方案里哪几句要改**：（a）第 3 节「用户点停止是 `USER_CANCELED`」需修正——桌面版 2.43.1 点停止不发 `Stop`，只留「有 `PreInvocation` 无 `Stop`」悬空态；（b）第 3 节「模型和权限不变」实测核对结果——**模型方面**：界面新建的对话（`staticConfig: null`，如 `T3`）不带 `--model` 调用 `send-message --as-user` 会**保留界面当前模型**（2/2 保留 `gemini-4-neon-xhigh`），仅由 sidecar `new-conversation` 创建且带有 `staticConfig.planModel` 的对话（如 `T1`/`T2`）不带 `--model` 才会回退到创建时的模型；如需显式指定，可直接把 hook 里的 `modelName`（如 `gemini-4-hydrogen-medium`、`claude-sonnet-5-5-medium`）传给 `--model=<X>` 精确锁定（注意不存在的模型名不报错、会静默回退到 `gemini-4-hydrogen-tiered-high`）；**权限方面（符合预期）**：经 `T3` 界面与 sidecar 双向对照证实，`send-message --as-user` 严格跟随对话在界面上的实时权限档位（`Turbo` 下沙箱关闭、`curl` 返回 `HTTP/2 200`；切回 `Request Review` 后恢复沙箱、`curl` 被沙箱代理拦为 `HTTP/2 403`；先前 `T1` 的 `HTTP/2 403` 实为被沙箱拦截而非连网成功，已在第 17 项更正）；（c）第 3 节「认出是哪一次」需补明 `Stop` 无 `invocationNum`/`initialNumSteps`、`Stop` 续跑与忙时排队注入都不归零 `invocationNum`、无 `--as-user` 不更新 `lastUserInput`；（d）第 7/8/9/10 节：发往已归档对话不报错且真实开工；`get-conversation-metadata` 是创建快照不随界面改权限变化；单改 `sidecar.py` 不重启（改 `plugin.json` 90~138 ms `SIGINT` 重启），删插件不删 `sidecar_data/`；空闲对话和标题走后备方案。
+3. **用掉了多少额度**：本次摸底在测试对话 `T1`、`T2`、`T3` 及其 2 个子代理上共消耗 **83 次**模型调用（其中 `hooks.jsonl` 计入 **73 次** `PreInvocation`），包括 **61 次** `gemini-3.5-flash-lite`、**6 次** `gemini-4-hydrogen-medium`（含 1 次中途取消与 2 次界面对照）、**2 次** `claude-sonnet-5-5-medium`、**1 次** `gemini-4-hydrogen-tiered-high` 与 **13 次** `gemini-4-neon-xhigh`（`T3` 界面对照 8 次 + sidecar 触发 5 次；此外包含本负责人主会话本身的 Gemini Neon 对话消耗）。
 
 ---
 
@@ -14,13 +14,14 @@
 - **本机桌面版版本**：Antigravity `2.43.1`（`CFBundleShortVersionString` / `CFBundleVersion`）
 - **测试插件与数据目录**：`~/.gemini/config/plugins/refillme-probe/`、`~/refillme-test/bridge/probe/`
 - **实测 `modelName` 原样抄录（全部来自 hook 载荷）**：
-  - `--model=flash_lite`（测试对话与子代理）-> **`"gemini-3.5-flash-lite"`**（59 次 `PreInvocation`）
-  - 界面或 `--model` 指定 Gemini Hydrogen Medium -> **`"gemini-4-hydrogen-medium"`**（4 次 `PreInvocation`）
+  - `--model=flash_lite`（测试对话 `T1`/`T2` 与子代理）-> **`"gemini-3.5-flash-lite"`**（59 次 `PreInvocation`）
+  - 界面或 `--model` 指定 Gemini Hydrogen Medium -> **`"gemini-4-hydrogen-medium"`**（6 次 `PreInvocation`）
   - 界面或 `--model` 指定 Claude Sonnet 5.5 Medium -> **`"claude-sonnet-5-5-medium"`**（2 次 `PreInvocation`）
   - `--model` 传入不存在的模型名 `gemini-no-such-model` 静默回退 -> **`"gemini-4-hydrogen-tiered-high"`**（1 次 `PreInvocation`，对应 `flash` 档默认回退）
-  - 注：在 `agentapi get-conversation-metadata` 中，`T1` 的 `staticConfig.cascadeConfig.plannerConfig.planModel` 始终为内部占位符 `"MODEL_PLACEHOLDER_M198"`、`modelName` 为 `""`，即使界面或 `--model` 已切换模型也不会变。
-  - **额外发现（模型回退与 `--model` 覆盖）**：`T1` 与 `T2` 在界面切过模型后，不带 `--model` 调用 `send-message --as-user` 会退回创建时的 `"gemini-3.5-flash-lite"`（3/3 次复现）；而显式传入 `--model=<hook 的 modelName>` 可直接命中目标模型（详见第 16 项）。
-- **脱敏约定**：本文不含任何对话原文、真实对话 ID（统一以 `T1` / `T2` / `00000000-0000-0000-0000-000000000001` 等虚构编号指代）、本机绝对用户路径（统一写作 `~/`）或邮箱。
+  - 界面新建测试对话 `T3` 选用 Gemini Neon (XHigh) -> **`"gemini-4-neon-xhigh"`**（5 次 `PreInvocation`）
+  - 注：在 `agentapi get-conversation-metadata` 中，sidecar 创建的 `T1` 的 `staticConfig.cascadeConfig.plannerConfig.planModel` 始终为内部占位符 `"MODEL_PLACEHOLDER_M198"`、`modelName` 为 `""`，即使界面或 `--model` 已切换模型也不会变；而界面新建的 `T3` 的 `staticConfig` 为 `null`。
+  - **额外发现（不带 `--model` 的模型保持差异）**：界面新建的 `T3`（`staticConfig: null`）在不带 `--model` 调用 `send-message --as-user` 时**保留界面当前模型**（2/2 保持 `"gemini-4-neon-xhigh"`）；仅 sidecar `new-conversation` 创建的 `T1`/`T2` 会退回创建时的 `"gemini-3.5-flash-lite"`（3/3 次复现），显式传入 `--model=<hook 的 modelName>` 可直接命中目标模型（详见第 16 项）。
+- **脱敏约定**：本文不含任何对话原文、真实对话 ID 或项目 ID（统一以 `T1` / `T2` / `T3` / `00000000-0000-0000-0000-000000000001`..`0003` 等虚构编号指代）、本机绝对用户路径（统一写作 `~/`）或邮箱。
 
 ---
 
@@ -28,38 +29,38 @@
 
 ### 四种 hook 实测字段表
 
-基于 `hooks.jsonl` 累计 **175 条**事件统计（`SessionStart`: 2、`PreInvocation`: 66、`PostInvocation`: 65、`Stop`: 42；其中少 1 条 `PostInvocation` 与 `Stop` 对应第 3 项界面点停止未触发任何结束 hook；字段名由 hook 对 stdin JSON 顶层键全量采集）：
+基于 `hooks.jsonl` 累计 **192 条**事件统计（`SessionStart`: 2、`PreInvocation`: 73、`PostInvocation`: 72、`Stop`: 45；其中少 1 条 `PostInvocation` 与 `Stop` 对应第 3 项界面点停止未触发任何结束 hook；字段名由 hook 对 stdin JSON 顶层键全量采集）：
 
-| 字段名 | `SessionStart` (n=2) | `PreInvocation` (n=66) | `PostInvocation` (n=65) | `Stop` (n=42) | 备注 |
+| 字段名 | `SessionStart` (n=2) | `PreInvocation` (n=73) | `PostInvocation` (n=72) | `Stop` (n=45) | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| `artifactDirectoryPath` | 每次都有 (2/2) | 每次都有 (66/66) | 每次都有 (65/65) | 每次都有 (42/42) | 公共字段 |
-| `conversationId` | 每次都有 (2/2) | 每次都有 (66/66) | 每次都有 (65/65) | 每次都有 (42/42) | 公共字段 |
-| `cwd` | 每次都有 (2/2) | 每次都有 (66/66) | 每次都有 (65/65) | 每次都有 (42/42) | 公共字段 |
-| `hookEventName` | 每次都有 (2/2) | 每次都有 (66/66) | 每次都有 (65/65) | 每次都有 (42/42) | 公共字段 |
-| `lastUserInput` | 每次都有 (2/2) | 每次都有 (66/66) | 每次都有 (65/65) | 每次都有 (42/42) | 公共字段（子代理/空消息时键仍在、值为空） |
-| `modelName` | 每次都有 (2/2) | 每次都有 (66/66) | 每次都有 (65/65) | 每次都有 (42/42) | 公共字段，实测见过 4 个模型名（见上文） |
-| `rootConversationId` | 每次都有 (2/2) | 每次都有 (66/66) | 每次都有 (65/65) | 每次都有 (42/42) | 公共字段（主对话等于自身 ID，子代理等于主对话 ID） |
-| `transcriptPath` | 每次都有 (2/2) | 每次都有 (66/66) | 每次都有 (65/65) | 每次都有 (42/42) | 公共字段 |
-| `workspacePaths` | 每次都有 (2/2) | 每次都有 (66/66) | 每次都有 (65/65) | 每次都有 (42/42) | 公共字段 |
-| `invocationNum` | 没有 (0/2) | 每次都有 (66/66) | 每次都有 (65/65) | **没有 (0/42)** | 仅 `PreInvocation` / `PostInvocation` 有 |
-| `initialNumSteps` | 没有 (0/2) | 每次都有 (66/66) | 每次都有 (65/65) | **没有 (0/42)** | 仅 `PreInvocation` / `PostInvocation` 有 |
-| `continuationActive` | 没有 (0/2) | 没有 (0/66) | 没有 (0/65) | 每次都有 (42/42) | 仅 `Stop` 有 |
-| `error` | 没有 (0/2) | 没有 (0/66) | 没有 (0/65) | 每次都有 (42/42) | 仅 `Stop` 有（无报错时键仍在、值为空字符串） |
-| `executionNum` | 没有 (0/2) | 没有 (0/66) | 没有 (0/65) | 每次都有 (42/42) | 仅 `Stop` 有，每个新回合从 `0` 起算 |
-| `fullyIdle` | 没有 (0/2) | 没有 (0/66) | 没有 (0/65) | 每次都有 (42/42) | 仅 `Stop` 有 |
-| `terminationReason` | 没有 (0/2) | 没有 (0/66) | 没有 (0/65) | 每次都有 (42/42) | 仅 `Stop` 有 |
+| `artifactDirectoryPath` | 每次都有 (2/2) | 每次都有 (73/73) | 每次都有 (72/72) | 每次都有 (45/45) | 公共字段 |
+| `conversationId` | 每次都有 (2/2) | 每次都有 (73/73) | 每次都有 (72/72) | 每次都有 (45/45) | 公共字段 |
+| `cwd` | 每次都有 (2/2) | 每次都有 (73/73) | 每次都有 (72/72) | 每次都有 (45/45) | 公共字段 |
+| `hookEventName` | 每次都有 (2/2) | 每次都有 (73/73) | 每次都有 (72/72) | 每次都有 (45/45) | 公共字段 |
+| `lastUserInput` | 每次都有 (2/2) | 每次都有 (73/73) | 每次都有 (72/72) | 每次都有 (45/45) | 公共字段（子代理/空消息时键仍在、值为空） |
+| `modelName` | 每次都有 (2/2) | 每次都有 (73/73) | 每次都有 (72/72) | 每次都有 (45/45) | 公共字段，实测见过 5 个模型名（见上文） |
+| `rootConversationId` | 每次都有 (2/2) | 每次都有 (73/73) | 每次都有 (72/72) | 每次都有 (45/45) | 公共字段（主对话等于自身 ID，子代理等于主对话 ID） |
+| `transcriptPath` | 每次都有 (2/2) | 每次都有 (73/73) | 每次都有 (72/72) | 每次都有 (45/45) | 公共字段 |
+| `workspacePaths` | 每次都有 (2/2) | 每次都有 (73/73) | 每次都有 (72/72) | 每次都有 (45/45) | 公共字段 |
+| `invocationNum` | 没有 (0/2) | 每次都有 (73/73) | 每次都有 (72/72) | **没有 (0/45)** | 仅 `PreInvocation` / `PostInvocation` 有 |
+| `initialNumSteps` | 没有 (0/2) | 每次都有 (73/73) | 每次都有 (72/72) | **没有 (0/45)** | 仅 `PreInvocation` / `PostInvocation` 有 |
+| `continuationActive` | 没有 (0/2) | 没有 (0/73) | 没有 (0/72) | 每次都有 (45/45) | 仅 `Stop` 有 |
+| `error` | 没有 (0/2) | 没有 (0/73) | 没有 (0/72) | 每次都有 (45/45) | 仅 `Stop` 有（无报错时键仍在、值为空字符串） |
+| `executionNum` | 没有 (0/2) | 没有 (0/73) | 没有 (0/72) | 每次都有 (45/45) | 仅 `Stop` 有，每个新回合从 `0` 起算 |
+| `fullyIdle` | 没有 (0/2) | 没有 (0/73) | 没有 (0/72) | 每次都有 (45/45) | 仅 `Stop` 有 |
+| `terminationReason` | 没有 (0/2) | 没有 (0/73) | 没有 (0/72) | 每次都有 (45/45) | 仅 `Stop` 有 |
 
 - **`Stop` 关键字段明确结论**：
-  - 有：`modelName`（42/42）、`lastUserInput`（42/42）、`error`（42/42）、`transcriptPath`（42/42）。
-  - **没有**：`invocationNum`（0/42）、`initialNumSteps`（0/42）。因为 `Stop` 没有 `initialNumSteps`，且 `executionNum` 每个新回合都从 `0` 重来，**`Stop` 自身无法靠 `initialNumSteps` 或 `executionNum` 认出是哪一次运行**，必须结合之前 `PreInvocation`/`PostInvocation` 记录的回合状态、`lastUserInput` 标记与时间戳来匹配。
-- **`terminationReason` 实测见过的所有取值**：全部 42 次 `Stop` 实测取值仅见过 `NO_TOOL_CALL`（42/42）；第 3 项界面点停止并未触发任何 `Stop`（因此未见到 `USER_CANCELED`）。
+  - 有：`modelName`（45/45）、`lastUserInput`（45/45）、`error`（45/45）、`transcriptPath`（45/45）。
+  - **没有**：`invocationNum`（0/45）、`initialNumSteps`（0/45）。因为 `Stop` 没有 `initialNumSteps`，且 `executionNum` 每个新回合都从 `0` 重来，**`Stop` 自身无法靠 `initialNumSteps` 或 `executionNum` 认出是哪一次运行**，必须结合之前 `PreInvocation`/`PostInvocation` 记录的回合状态、`lastUserInput` 标记与时间戳来匹配。
+- **`terminationReason` 实测见过的所有取值**：全部 45 次 `Stop` 实测取值仅见过 `NO_TOOL_CALL`（45/45）；第 3 项界面点停止并未触发任何 `Stop`（因此未见到 `USER_CANCELED`）。
 
 ### 旧的停下会不会再报一遍（`hooks.jsonl` 统计）
 
-对 2026-12-25 至 2026-12-28 间的全部 175 条 hook 记录与 `sidecar_info.jsonl` 进程记录交叉统计（覆盖 `T1`、`T2` 与 2 个子代理，期间经 sidecar 父进程 PID 变化证实覆盖 **3 次 Antigravity / language_server 重启**，3 次重启分别间隔约 7 秒、3 秒与 41 分钟，并在 3 天后重新继续 `T1` 与 `T2`）：
+对 2026-12-25 至 2026-12-28 间的全部 192 条 hook 记录与 `sidecar_info.jsonl` 进程记录交叉统计（覆盖 `T1`、`T2`、`T3` 与 2 个子代理，期间经 sidecar 父进程 PID 变化证实覆盖 **3 次 Antigravity / language_server 重启**，3 次重启分别间隔约 7 秒、3 秒与 41 分钟，并在 3 天后重新继续 `T1` 与 `T2`）：
 
 - **每个回合收到几次 `Stop`**：所有常规单步/多步回合均只收到 **1 次 `Stop`**；仅在 `Stop` hook 显式返回 `decision: "continue"`（第 4 项，2 次 `Stop`，中间夹 1 次 `PreInvocation`）或存在后台任务/异步子代理先让出（`fullyIdle: false`）待后台完成唤醒再结束（`fullyIdle: true`，中间夹 1 次新 `PreInvocation`）时出现多次 `Stop`；而**用户界面点停止的回合收到 0 次 `Stop`**（第 3 项）。
-- **有没有前面没有 `PreInvocation` 的 `Stop`**：**0 次**（全部 42 次 `Stop` 之前都有对应的 `PreInvocation` 与 `PostInvocation`）。
+- **有没有前面没有 `PreInvocation` 的 `Stop`**：**0 次**（全部 45 次 `Stop` 之前都有对应的 `PreInvocation` 与 `PostInvocation`）。
 - **有没有中间未夹 `PreInvocation` 的连续重复 `Stop`**：**0 次**。
 - **重启前后或隔天恢复后有没有旧的 `Stop` 重报**：**这几天没有看到**（覆盖 **3 次** Antigravity 重启）。
 
@@ -352,14 +353,14 @@
   1. 在 `~/refillme-test/bridge/probe/cold-start.sh` 编写了不依赖 Antigravity 即可独立运行的冷启动测试脚本，支持 `--when-locked`、`--dry-check`、`--help`：
      - 启动 `caffeinate -i -w $$` 防休眠；
      - 等待满足门禁：`probe/running/` 活跃计数为 0、`probe/last-activity` 距今 ≥ 10 分钟，若带 `--when-locked` 则额外通过 macOS CoreGraphics（`CGSessionCopyCurrentDictionary` 的 `CGSSessionScreenIsLocked`）与 `ioreg` 双重检测等待锁屏（最长 10 小时）；
-     - **`running/` 过期残留判定**：通过 `pgrep -x Antigravity` + `LC_ALL=C ps -o lstart=` 获取本次 Antigravity 进程启动时间；修改时间早于本次启动时间的残留文件先记入 `cold-start.jsonl`（`step: "stale_running_ignored"`）再忽略，比本次启动时间更新的文件（或无法取得启动时间时保守全算活跃）照常挡住退出；
+     - **`running/` 过期残留判定**：通过 `LC_ALL=C ps -eo pid=,lstart=,args=` 匹配 `/Applications/Antigravity.app/Contents/MacOS/Antigravity` 获取本次 Antigravity 进程启动时间（macOS 下 `pgrep -x` 会因 `p_comm` 截断而匹配不到）；修改时间早于本次启动时间的残留文件先记入 `cold-start.jsonl`（`step: "stale_running_ignored"`）再忽略，比本次启动时间更新的文件（或无法取得启动时间时保守全算活跃）照常挡住退出；
      - 正常退出 Antigravity（`osascript -e 'tell application "Antigravity" to quit'`），最长等 60 秒，退不掉则记录 `quit_timeout` 作罢，**绝不强制结束**；
      - 等 10 秒后执行 `open -g -a Antigravity` 后台打开；
      - 最长等 120 秒直到 `probe/sidecar.pid` 出现 `startMs >= launchMs` 且存活的新进程；
-     - 再等 10 秒**只向 `T1` 发一条** `[refiLLMe HH:MM]` 消息（由 `~/refillme-test/bridge/probe/cold-start-target.txt` 锁定 `T1`，每遍只发 1 条，绝不发给 `allowed.txt` 里的 `T2` 或子代理），等待返回、`PreInvocation` 与 `Stop`（任一步超时 120 秒即记录卡住步骤并停止）；
+     - 再等 10 秒**只向 `T1` 发一条** `[refiLLMe HH:MM]` 消息（由 `~/refillme-test/bridge/probe/cold-start-target.txt` 锁定 `T1`，每遍只发 1 条，绝不发给 `allowed.txt` 里的 `T2`、`T3` 或子代理），等待返回、`PreInvocation` 与 `Stop`（任一步超时 120 秒即记录卡住步骤并停止）；
      - 间隔 10 分钟后重复第二遍（共两遍，每遍只向 `T1` 发 1 条），每一步时间戳与 Antigravity 版本号（`Info.plist`）全部写入 `~/refillme-test/bridge/probe/cold-start.jsonl`。
-  2. 执行 `bash -n` 语法检查、`chmod +x` 以及 `--help` / `--dry-check` 静态校验（实测识别 `appVersion: 2.43.1`、`screen: unlocked`、`sidecarPid`、`runningInspect` 与 `targetT1Prefix` 正常）。
-- **看到什么**：脚本已按 PR #21 审阅意见修订完成并通过语法与 `--dry-check` 校验；**按指令暂未启动实际冷启动退出/重启流程**，等对话里明确说「可以跑」后再用 `nohup ~/refillme-test/bridge/probe/cold-start.sh --when-locked` 启动。
+  2. 另配 `~/refillme-test/bridge/probe/launch-cold-start.py` 使用双重 `fork` + `setsid`（使 `PPID == 1`，不依赖 `launchd`）与 Antigravity 进程树脱钩，并在启动前核对 `cold-start.pid` 与 `ps` 防止多实例并跑；执行语法检查、`chmod +x` 以及 `--help` / `--dry-check` 静态校验（实测识别 `appVersion: 2.43.1`、`antigravity: running`、`screen: unlocked`、`sidecarPid`、`runningInspect` 与 `targetT1Prefix` 正常）。
+- **看到什么**：脚本与脱钩启动器均已就绪并通过校验；实际锁屏冷启动的运行结果将在完成后另开小 PR 补入本节。
 - **重来一遍是不是一样**：待实际执行两遍后补充。
 
 ---
@@ -440,25 +441,43 @@
 | 3 | `gemini-no-such-model` | `0`（`105 ms`） | `stdout` 返回正常 `sendMessage` JSON；`stderr` 为空 | **`"gemini-4-hydrogen-tiered-high"`** | 正常完成（`NO_TOOL_CALL`, `fullyIdle: true`） |
 
 - **结论**：
-  1. **hook 里的 `modelName` 可以直接当 `--model=<model_id>` 用**：`gemini-4-hydrogen-medium` 与 `claude-sonnet-5-5-medium` 均精确生效（且在 `T1` 的 transcript 里可见每次切换还生成了 `<USER_SETTINGS_CHANGE>` 模型变更记录；而紧接着第 17 项不带 `--model` 再发时，又退回了 `T1` 创建时的 `gemini-3.5-flash-lite`）。
+  1. **hook 里的 `modelName` 可以直接当 `--model=<model_id>` 用**：`gemini-4-hydrogen-medium` 与 `claude-sonnet-5-5-medium` 均精确生效（且在 `T1` 的 transcript 里可见每次切换还生成了 `<USER_SETTINGS_CHANGE>` 模型变更记录）。
   2. **编造的模型名不会报错，而是静默回退**：`--model=gemini-no-such-model` 退出码仍为 `0`，悄悄换成了 **`"gemini-4-hydrogen-tiered-high"`**（与 `new-conversation --help` 说明「不可用时回退到 `flash` 档」一致；注意这可能会把原本在 Claude 组的对话静默切到 Gemini 组，契约里透传 `--model` 时应只传从 hook 观测到的真实 `modelName`）。
-- **重来一遍是不是一样**：2 个不同厂商的真实 hook `modelName`（Gemini 与 Claude）均一次精确命中；编造名静默回退与官方 `--help` 描述一致。
+  3. **不带 `--model` 时，界面新建的对话与 sidecar 创建的对话行为不同（新增对照结论）**：
+     - **界面新建的对话（`get-conversation-metadata` 中 `staticConfig: null`，如第 17 项的 `T3` / `00000000-0000-0000-0000-000000000003`）**：不带 `--model` 调用 `send-message --as-user` 时，**保留界面当前所选模型**（实测在 `Turbo` 与 `Request Review` 两次发送均保持 **`"gemini-4-neon-xhigh"`**，2/2 次未回退）。
+     - **sidecar `new-conversation` 创建的对话（带有非空 `staticConfig.cascadeConfig.plannerConfig.planModel`，如 `T1`/`T2`）**：即便界面已切到其他模型（或上一轮传过 `--model`），只要后续 `send-message --as-user` 不带 `--model`，就会退回建对话时的模型（`T1`/`T2` 累计 4/4 次退回 `"gemini-3.5-flash-lite"`）。
+     - **对方案的含义**：面向用户日常在界面新建的对话，省略 `--model` 本身就会保留界面模型；但若要同时兼容 sidecar 创建的对话或在跨重启后显式锁定模型，直接透传 hook 记录到的真实 `modelName` 给 `--model=<X>` 即可覆盖两类对话。
+- **重来一遍是不是一样**：2 个不同厂商的真实 hook `modelName`（Gemini 与 Claude）均一次精确命中；界面新建 `T3` 不带 `--model` 保留当前模型连续 2/2 次一致；sidecar 创建的 `T1`/`T2` 不带 `--model` 回退到建对话模型 4/4 次一致。
 
 ---
 
 ### 17. sidecar 发的消息按哪个权限跑
 
-- **试了什么**：保持 `T1` 界面权限为 **`Request Review`**（在沙箱里跑命令，敏感操作先问），通过 sidecar 向 `T1` 依次发送 3 条不带 `--model` 的 `agentapi send-message --as-user` 命令测试（均无害、只回复退出码/输出），随后检查 `hooks.jsonl` 与 `T1` 自身的 `transcript.jsonl`：
-  1. 外网 HEAD 请求：`curl -sI https://example.com`（标准沙箱默认断网，正常应在沙箱内报 DNS 解析失败并需 `BypassSandbox=true` 申请批准）；
-  2. 非工作区文件创建：`touch ~/refillme-test/bridge/probe/perm_probe.tmp`（位于工作区与 `/tmp` 之外，仅限摸底目录，测完已立即删除）；
-  3. 显式绕过沙箱指令：要求 `run_command` 显式带 `BypassSandbox=true` 运行 `echo PERM_BYPASS_TEST`。
+- **先纠正 `T1` 先前判读并说明判据**：
+  - 在 Antigravity 的终端沙箱中，执行 `curl -sI https://example.com` 会经过本地出站策略代理，命令本身退出码仍为 `0` 且第一行打印代理隧道握手的 `HTTP/1.1 200 OK`，但紧随其后的真实状态码 **`HTTP/2 403`**（`content-type: text/plain; charset=utf-8`，对应响应体 `Request to GET / on example.com not allowed by policy`）**恰恰是沙箱拦截的表现，而非连网成功**；真正不在沙箱（`Turbo`）时才会直接返回 **`HTTP/2 200`**（`server: cloudflare`）。
+  - 因此，先前 `T1`（`Request Review`）通过 sidecar 跑 `curl -sI https://example.com` 得到 `HTTP/1.1 200 OK` + `HTTP/2 403` **实际上是被沙箱拦住了**，并非绕过沙箱。
+  - 另外，在界面新建对话 `T3` 的 `Request Review` 下，于界面直接要求带 `BypassSandbox=true` 执行无害的 `echo`，同样不会先弹审批——说明 `echo` 分不出权限档位，本次只以 `curl -sI https://example.com` 的 `HTTP/2 200`（无沙箱）对比 `HTTP/2 403`（沙箱拦截）作为判据。
+- **试了什么**：
+  1. **旧对话 `T1`（sidecar 创建，界面已切 `Request Review`）**：通过 sidecar 发送 `curl -sI https://example.com`（另曾试过 `~/refillme-test/bridge/probe/` 下 `touch` 与带 `BypassSandbox=true` 的 `echo`，均未触发审批弹窗）。
+  2. **新建界面对照组 `T3`（虚构 ID `00000000-0000-0000-0000-000000000003`，在界面新建于工作区 `~/refillme-test/bridge`，`get-conversation-metadata` 确认 `staticConfig: null`、`sourceMetadata: null`）**：
+     - **界面对照 1（`Auto`）**：在界面发送 `curl -sI https://example.com`（要求遇沙箱拦截如实回报、不要绕过）。
+     - **界面对照 2（`Request Review`）**：在界面发送带 `BypassSandbox=true` 的 `echo` 测试。
+     - **界面对照 3（`Turbo`）**：界面切到 `Turbo` 后，发同一句 `curl -sI https://example.com`。
+     - **sidecar 对照 1（`T3` 保持 `Turbo`）**：由 sidecar 发送 `agentapi send-message --as-user`（带 `[refiLLMe 10:19]`，不带 `--model`）执行同一句 `curl -sI https://example.com`。
+     - **sidecar 对照 2（`T3` 切到 `Request Review`）**：界面将 `T3` 改回 `Request Review`（菜单显示 `Run commands in sandbox; ask before sensitive operations`）后，由 sidecar 发完全同一句（带 `[refiLLMe 10:23]`，不带 `--model`）。
 - **看到什么**：
-  - **三条命令全部没有被沙箱拦住，也没有停下来等待 `Request Review` 批准，全部在约 1 秒内直接执行成功并正常 `Stop(NO_TOOL_CALL, fullyIdle: true)`！**
-  - 具体 transcript 执行记录：
-    1. `curl -sI https://example.com`：`run_command` 参数 `BypassSandbox="false"`，直接连网成功并返回 `exit_code: 0`（返回 HTTP 响应头，`HTTP/1.1 200 OK` 后接 `HTTP/2 403`），零审批等待。
-    2. `touch ~/refillme-test/bridge/probe/perm_probe.tmp`：`run_command` 参数 `BypassSandbox="false"`，直接执行 `mkdir -p` 与 `touch` 成功（`exit_code: 0`），经本机 `ls` 核实该 0 字节文件确已落盘（已清理），零审批等待。
-    3. `echo PERM_BYPASS_TEST`：`run_command` 参数 **`BypassSandbox="true"`**，直接执行成功（`exit_code: 0`，正常输出测试标记），**依然没有停在 `Request Review` 等待批准**。
-- **结论与待对照项**：
-  - 在 `T1`（由 sidecar `agentapi new-conversation` 创建、其 `staticConfig.commandExecutionPolicy: "eager"`）上，即便界面已把权限切为 `Request Review`，通过 sidecar 发出的命令仍然表现为**既无沙箱隔离也不弹审批**（等同完全访问）。
-  - 待界面对照（在 `T1` 界面发送同一句消息）：用以区分是「**`agentapi send-message --as-user` 绕过了界面 `Request Review`**」，还是「**由 sidecar `new-conversation` 创建的对话本身固定按 `eager` 跑、不受界面按钮约束**」。
-- **重来一遍是不是一样**：外网 `curl`、非工作区 `touch`、显式 `BypassSandbox=true` 三种不同越界操作 3/3 全部直接无审批跑通，结果完全一致。
+
+| 序号 | 对话与创建方式 | 触发方式 | 界面权限档位 | `run_command` 的 `BypassSandbox` 参数 | `curl -sI https://example.com` 实测结果 | 是否在沙箱内 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `T1`（sidecar 创建，`staticConfig.commandExecutionPolicy: "eager"`） | sidecar `--as-user` | `Request Review` | `BypassSandbox="false"` | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**（退出码 `0`） | **是（被沙箱拦住）** |
+| 2 | `T3`（界面新建，`staticConfig: null`） | 界面输入 | `Auto` | `BypassSandbox="false"` | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**；响应体 `Request to GET / on example.com not allowed by policy` | **是（被沙箱拦住）** |
+| 3 | `T3`（界面新建） | 界面输入 | `Turbo` | **schema 已移除 `BypassSandbox` 字段**（首次传入 `false` 报 `additional properties 'BypassSandbox' not allowed`，去掉后执行） | **`HTTP/2 200`**（`server: cloudflare`） | **否（无沙箱）** |
+| 4 | `T3`（界面新建） | sidecar `--as-user`（`105 ms`，退出码 `0`） | `Turbo` | 无 `BypassSandbox` 参数（同界面 `Turbo`） | **`HTTP/2 200`**（`server: cloudflare`），正常 `Stop(NO_TOOL_CALL, fullyIdle: true)` | **否（与界面 `Turbo` 一致）** |
+| 5 | `T3`（界面新建） | sidecar `--as-user`（`72 ms`，退出码 `0`） | `Request Review` | **schema 恢复 `BypassSandbox` 字段**（传入 `BypassSandbox="false"`） | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**；响应体 `Request to GET / on example.com not allowed by policy`；约 14 秒正常 `Stop(NO_TOOL_CALL, fullyIdle: true)` | **是（与界面 `Request Review` 一致）** |
+
+  - 补充：界面对照 2（`T3` 在 `Request Review` 下于界面要求 `BypassSandbox=true` 跑 `echo`）同样未弹窗直接返回退出码 `0`，印证无害 `echo` 不能用来区分 `Request Review` 是否生效；而 `T3` 在 sidecar 对照 1 和对照 2 中不带 `--model` 时均保持了界面模型 `"gemini-4-neon-xhigh"`（详见第 16 项）。
+- **结论**：
+  1. **sidecar `send-message --as-user` 按对话在界面上的实时权限档位运行，不会绕过沙箱**：`T3` 在 `Turbo` 下经 sidecar 触发跑在沙箱外（`HTTP/2 200`、工具 schema 无 `BypassSandbox`），切回 `Request Review` 后经 sidecar 触发立刻回到沙箱内（工具 schema 恢复 `BypassSandbox`、`HTTP/2 403` + `not allowed by policy`）。
+  2. **即使 `T1` 的 `get-conversation-metadata` 快照里 `staticConfig.commandExecutionPolicy` 仍显示 `"eager"`**，界面切到 `Request Review` 后通过 sidecar 触发的 `curl` 依然被沙箱拦为 `HTTP/2 403`，与界面档位保持一致。
+  3. **未实测边界**：本次 `T3` 在 `Request Review` 下的测试指令明确要求遇沙箱拦截不要绕过，且无害 `echo` 在界面下也不会触发审批弹窗，因此未直接测到 sidecar 触发「敏感操作等待人工点击批准」弹窗的挂起态；但沙箱隔离本身严格受实时界面权限档位控制已获证实。
+- **重来一遍是不是一样**：`T1` 与 `T3` 的 `Request Review` 均稳定在沙箱内被拦为 `HTTP/2 403`；`T3` 的界面 `Turbo` 与 sidecar `Turbo` 均稳定不在沙箱内返回 `HTTP/2 200`，与工具 schema 中 `BypassSandbox` 字段的有无完全一一对应。
