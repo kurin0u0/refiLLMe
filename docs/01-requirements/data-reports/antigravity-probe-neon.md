@@ -20,6 +20,47 @@
 
 ---
 
+## 四种 hook 字段表与旧停下重报核查
+
+### 四种 hook 实测字段表
+
+基于 `hooks.jsonl` 累计 **132 条**事件统计（`SessionStart`: 2、`PreInvocation`: 50、`PostInvocation`: 50、`Stop`: 30；字段名由 hook 在每条事件中对 stdin JSON 顶层键全量采集）：
+
+| 字段名 | `SessionStart` (n=2) | `PreInvocation` (n=50) | `PostInvocation` (n=50) | `Stop` (n=30) | 备注 |
+| --- | --- | --- | --- | --- | --- |
+| `artifactDirectoryPath` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
+| `conversationId` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
+| `cwd` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
+| `hookEventName` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
+| `lastUserInput` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段（子代理/空消息时键仍在、值为空） |
+| `modelName` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段，本测试均返回 `"gemini-3.5-flash-lite"` |
+| `rootConversationId` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段（主对话等于自身 ID，子代理等于主对话 ID） |
+| `transcriptPath` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
+| `workspacePaths` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
+| `invocationNum` | 没有 (0/2) | 每次都有 (50/50) | 每次都有 (50/50) | **没有 (0/30)** | 仅 `PreInvocation` / `PostInvocation` 有 |
+| `initialNumSteps` | 没有 (0/2) | 每次都有 (50/50) | 每次都有 (50/50) | **没有 (0/30)** | 仅 `PreInvocation` / `PostInvocation` 有 |
+| `continuationActive` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有 |
+| `error` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有（无报错时键仍在、值为空字符串） |
+| `executionNum` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有，每个新回合从 `0` 起算 |
+| `fullyIdle` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有 |
+| `terminationReason` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有 |
+
+- **`Stop` 关键字段明确结论**：
+  - 有：`modelName`（30/30）、`lastUserInput`（30/30）、`error`（30/30）、`transcriptPath`（30/30）。
+  - **没有**：`invocationNum`（0/30）、`initialNumSteps`（0/30）。因为 `Stop` 没有 `initialNumSteps`，且 `executionNum` 每个新回合都从 `0` 重来，**`Stop` 自身无法靠 `initialNumSteps` 或 `executionNum` 认出是哪一次运行**，必须结合之前 `PreInvocation`/`PostInvocation` 记录的回合状态、`lastUserInput` 标记与时间戳来匹配。
+- **`terminationReason` 实测见过的所有取值**：截至本次提交前共 30 次 `Stop`，实测取值仅见过 `NO_TOOL_CALL`（30/30）；界面点击停止的取值（如 `USER_CANCELED`）待第 3 项补测后追加。
+
+### 旧的停下会不会再报一遍（`hooks.jsonl` 统计）
+
+对 2026-12-25 至 2026-12-28 间的全部 132 条 hook 记录与 `sidecar_info.jsonl` 进程记录交叉统计（覆盖 `T1`、`T2` 与 2 个子代理，期间经 sidecar 父进程 PID 变化证实覆盖 **3 次 Antigravity / language_server 重启**，3 次重启分别间隔约 7 秒、3 秒与 41 分钟，并在 3 天后重新继续 `T1`）：
+
+- **每个回合收到几次 `Stop`**：所有常规单步/多步回合均只收到 **1 次 `Stop`**；仅在 `Stop` hook 显式返回 `decision: "continue"`（第 4 项，2 次 `Stop`，中间夹 1 次 `PreInvocation`）或存在后台任务/异步子代理先让出（`fullyIdle: false`）待后台完成唤醒再结束（`fullyIdle: true`，中间夹 1 次新 `PreInvocation`）时出现多次 `Stop`。
+- **有没有前面没有 `PreInvocation` 的 `Stop`**：**0 次**（全部 30 次 `Stop` 之前都有对应的 `PreInvocation` 与 `PostInvocation`）。
+- **有没有中间未夹 `PreInvocation` 的连续重复 `Stop`**：**0 次**。
+- **重启前后或隔天恢复后有没有旧的 `Stop` 重报**：**这几天没有看到**（覆盖 **3 次** Antigravity 重启）。
+
+---
+
 ## 逐条结果
 
 ### 1. **（加粗项）对话正忙的时候 `send-message` 会怎样**
@@ -84,7 +125,7 @@
 - **看到什么**：
   - **新回合首次调用的 `invocationNum`**：正常新回合均从 `0` 开始（第 1 回合 `0 -> 1 -> 2 -> 3 -> 4`，第 2 回合重新归零 `0 -> 1 -> 2 -> 3`；所有空闲态新回合均从 `0` 起算）。
   - **`initialNumSteps` 单调性**：在整个对话生命周期内严格递增（`3 -> 5 -> 7 -> 8 -> 11 -> 12 -> 15 -> 18 -> 21 -> 24 -> 26 -> 28 -> 31 -> 34 -> 36 -> 38`）；同一次模型调用的 `PreInvocation` 与 `PostInvocation` 的 `(invocationNum, initialNumSteps)` 相同。
-  - **`executionNum` 变化**：仅出现在 `Stop` 载荷中（`PreInvocation`/`PostInvocation` 无该字段）；正常首次 `Stop` 为 `executionNum: 0, continuationActive: false`。
+  - **`executionNum` 与 `Stop` 识别能力**：详见上文「四种 hook 实测字段表」——`executionNum` 只在 `Stop` 中出现且每个新回合从 `0` 开始，而 `Stop` **不含** `invocationNum` 和 `initialNumSteps`；因此单独靠 `Stop` 的 `executionNum` 无法识别是哪一次运行，也不能靠 `Stop` 里的 `initialNumSteps` 去重。正常首次 `Stop` 为 `executionNum: 0, continuationActive: false`。
   - **`Stop` 之后又自己接着跑时**：
     - `Stop` 返回 `decision: "continue"` 后仅 `25 ms` 触发下一次 `PreInvocation`：**`invocationNum` 不归零，从 `3` 递增为 `4`**，`initialNumSteps` 增至 `38`。
     - 随后的第 2 次 `Stop` 中：`executionNum` 变为 `1`，`continuationActive` 变为 `true`，`fullyIdle` 仍为 `true`。
@@ -204,17 +245,28 @@
   3. 核对 Antigravity 内置参考文档（`app.md`、`plans-and-billing.md`、`cli.md`、`plugin/SKILL.md`）。
 - **看到什么**：
   - **磁盘上确认存在的分层位置**：
-    - **全局层**：`~/.gemini/config/config.json`（权限 `0600`；内置 `plugin/SKILL.md` 说明其包含 `userSettings`、permission grants、插件开关与 MCP 配置，且禁止 agent 直接读写）。
+    - **全局层**：`~/.gemini/config/config.json`（权限 `0600`）。
     - **项目层**：`~/.gemini/config/projects/`（按项目存放配置文件；项目内另支持 `.agents/`）。
-    - **对话层**：`~/.gemini/antigravity/conversations/` 与 `~/.gemini/antigravity/annotations/`；此外 `get-conversation-metadata` 的 `staticConfig` 包含 `commandExecutionPolicy`（实测值 `"eager"`）、`enforcedWorkspaceValidation`、`projectId`、`sourceMetadata.sidecar.config.agentPermissions`。
+    - **对话层**：`~/.gemini/antigravity/conversations/` 与 `~/.gemini/antigravity/annotations/`；此外对 `T1` 实测 `get-conversation-metadata` 看到 `staticConfig` 包含 `commandExecutionPolicy: "eager"`（可能即对话层权限字段，待第 3 步界面切换 `T1` 权限按钮后再次采集对比验证）、`enforcedWorkspaceValidation: false`、`codingAgent: {googleMode: true, agenticMode: false}`、`projectId`、`sourceMetadata.sidecar.config.agentPermissions`（`null`），以及模型字段 `cascadeConfig.plannerConfig.planModel: "MODEL_PLACEHOLDER_M198"`、`requestedModel: null`、`modelName: ""`。
     - （CLI 版配置独立在 `~/.gemini/antigravity-cli/settings.json`。）
+  - **Antigravity 内置参考文档写明的要点与字段名**（来自应用内置 `antigravity_guide/references/app.md`、`plans-and-billing.md`、`cli.md` 与 `plugin/SKILL.md`，属官方内置文档，非 Owner 私人数据）：
+    - **全局设置与权限预设**（`app.md`、`plans-and-billing.md`）：
+      - 桌面版全局提供 **Tool Execution Policy**，枚举值写明为 `always-proceed`、`request-review`、`strict`、`proceed-in-sandbox`；管理后台预设上限写明为 `Request Review`、`Auto`、`Turbo`。
+      - 另有 **Terminal Sandbox**、**Non-Workspace File Access**（`allow` / `ask` / `deny`）、**Internet Access Policy**（`allow` / `ask` / `deny`）、**Permission Grants**（针对特定文件、命令、URL 的全局 allow/deny 规则）、**Command Allowlist / Denylist**、**Browser Allowlist**。
+    - **项目级覆盖**（`app.md`）：项目激活时覆盖全局对应项，包括 **File Access Policy**、**Internet Access Policy**、**Sandbox Mode**、**Auto-Execution Policy**、**Permission Grants**（仅作用于该项目工作区）。
+    - **配置文件与权限授予规则**（`plugin/SKILL.md`、内置 sidecar 文档）：
+      - `~/.gemini/config/config.json` 以 `0600` 原子写入，保存 `userSettings`、permission grants、插件开关（`plugins.<dir>.enabled`）与 MCP 配置，且对 agent 直接访问受阻断。
+      - 规则写法示例见官方 sidecar `agent_permissions` 文档：`access_grants` 支持 `command(...)` 等形式；`hooks.md` 的 `permissionOverrides` 示例亦使用 `command(...)` 语法。
+    - **套餐、AI Credits 开关与个人 BYOK API Key**（`plans-and-billing.md`、`cli.md`）：
+      - **套餐分层**：个人账号分 Free / AI Plus（周额度）与 AI Pro / AI Ultra（5 小时 + 周额度）；Workspace 分 Antigravity Starter Quota、Team Standard、Team Premium、Workspace Pay-As-You-Go（无个人 5h/周重置）；另有 GCP Pay As You Go（`Gemini platform API`）与 Gemini Enterprise。
+      - **AI Credits 超额开关**：仅付费个人 Pro / Ultra 账号支持，桌面版位于 **Settings > Models & Usage > Enable AI credit overages**；CLI 位于 `/settings` 的 **Use AI Credits**（`on`/`off`）。Workspace 账号不使用 Google One AI Credits，由管理员在 Gemini Admin Console 管理组织预付额度。
+      - **个人 BYOK API Key**：仅个人账号支持，桌面版在 **Settings > Models > API Keys** 配置；CLI 文档明确写出字段为 `modelProvider: "gemini"` 与环境变量 `GEMINI_API_KEY`（CLI 配置文件 `~/.gemini/antigravity-cli/settings.json`）。
   - **未能从本机文件正文实测确认的部分（如实说明，不猜）**：
     - 因 `~/.gemini/config/config.json`、`~/.gemini/config/projects/`、`~/.gemini/antigravity/antigravity_state.pbtxt`、`annotations/` 与 `conversations/` 均处于 Antigravity 的 agent 读取保护边界内，未从 Antigravity 内部读取其正文。
-    - 以下具体字段格式留待 Claude 从宿主机侧只读键名核对（不读值与 key）：
-      1. 桌面版全局/项目/对话三层中权限预设（如 `TURBO`）和未设置层（缺字段、`null` 或无文件）的确切字段名与结构；
-      2. 「总是允许」规则（如 `command(*)`、`write_file(*)`）在桌面版 `config.json` 与 `projects/*.json` 中的确切嵌套路径；
-      3. 「用完额度就扣 AI Credits」开关、套餐类型以及是否启用个人 BYOK API key 是否持久化在本地非凭证配置文件中。
-- **重来一遍是不是一样**：`T1` 连续 2 次 `get-conversation-metadata` 返回的 `staticConfig` 结构一致。
+    - 以下具体落盘键名仍留待宿主机侧只读键名核对（不读值与 key）：
+      1. 桌面版 `config.json` 与 `projects/*.json` 中权限预设（如 `TURBO`）、自定义「总是允许」规则（如 `command(*)`、`write_file(*)`）以及未设置层（缺字段、`null` 或无文件）的确切 JSON 嵌套键名；
+      2. 桌面版「Enable AI credit overages」开关、当前套餐类型以及是否启用个人 BYOK API key 是否落盘在上述本地非凭证配置文件中（还是仅存于服务端/受保护登录状态）。
+- **重来一遍是不是一样**：`T1` 连续 3 次（含本次改动前基线）`get-conversation-metadata` 返回的 `staticConfig` 结构完全一致。
 
 ---
 
@@ -266,15 +318,15 @@
 - **试了什么**：
   1. 在 `~/refillme-test/bridge/probe/cold-start.sh` 编写了不依赖 Antigravity 即可独立运行的冷启动测试脚本，支持 `--when-locked`、`--dry-check`、`--help`：
      - 启动 `caffeinate -i -w $$` 防休眠；
-     - 等待满足门禁：`probe/running/` 为空、`probe/last-activity` 距今 ≥ 10 分钟，若带 `--when-locked` 则额外通过 macOS CoreGraphics（`CGSessionCopyCurrentDictionary` 的 `CGSSessionScreenIsLocked`）与 `ioreg` 双重检测等待锁屏（最长 10 小时）；
+     - 等待满足门禁：`probe/running/` 活跃计数为 0、`probe/last-activity` 距今 ≥ 10 分钟，若带 `--when-locked` 则额外通过 macOS CoreGraphics（`CGSessionCopyCurrentDictionary` 的 `CGSSessionScreenIsLocked`）与 `ioreg` 双重检测等待锁屏（最长 10 小时）；
+     - **`running/` 过期残留判定**：通过 `pgrep -x Antigravity` + `LC_ALL=C ps -o lstart=` 获取本次 Antigravity 进程启动时间；修改时间早于本次启动时间的残留文件先记入 `cold-start.jsonl`（`step: "stale_running_ignored"`）再忽略，比本次启动时间更新的文件（或无法取得启动时间时保守全算活跃）照常挡住退出；
      - 正常退出 Antigravity（`osascript -e 'tell application "Antigravity" to quit'`），最长等 60 秒，退不掉则记录 `quit_timeout` 作罢，**绝不强制结束**；
      - 等 10 秒后执行 `open -g -a Antigravity` 后台打开；
      - 最长等 120 秒直到 `probe/sidecar.pid` 出现 `startMs >= launchMs` 且存活的新进程；
-     - 再等 10 秒向 `allowed.txt` 中的测试对话发一条 `[refiLLMe HH:MM]` 消息，等待返回、`PreInvocation` 与 `Stop`（任一步超时 120 秒即记录卡住步骤并停止）；
-     - 间隔 10 分钟后重复第二遍（共两遍），每一步时间戳与 Antigravity 版本号（`Info.plist`）全部写入 `~/refillme-test/bridge/probe/cold-start.jsonl`。
-  2. 执行 `bash -n` 语法检查、`chmod +x` 以及 `--help` / `--dry-check` 静态校验（实测识别 `appVersion: 2.43.1`、`screen: unlocked`、`sidecarPid` 与 `runningCount` 正常）。
-- **看到什么**：脚本已准备就绪并通过语法与 `--dry-check` 校验；**按补充指令①暂未启动实际冷启动退出/重启流程**，待 Owner 确认时机后再由 `nohup ~/refillme-test/bridge/probe/cold-start.sh --when-locked` 启动。
-- **补充提醒**：`--dry-check` 发现 `probe/running/` 在经历过一次异常重启后可能残留旧会话的 SHA-256 空文件（因非正常退出未触发 `Stop`）；启动冷启动脚本前若确认无对话运行但 `running/` 仍有过期残留，需先检查清理，否则门禁会一直等待。
+     - 再等 10 秒**只向 `T1` 发一条** `[refiLLMe HH:MM]` 消息（由 `~/refillme-test/bridge/probe/cold-start-target.txt` 锁定 `T1`，每遍只发 1 条，绝不发给 `allowed.txt` 里的 `T2` 或子代理），等待返回、`PreInvocation` 与 `Stop`（任一步超时 120 秒即记录卡住步骤并停止）；
+     - 间隔 10 分钟后重复第二遍（共两遍，每遍只向 `T1` 发 1 条），每一步时间戳与 Antigravity 版本号（`Info.plist`）全部写入 `~/refillme-test/bridge/probe/cold-start.jsonl`。
+  2. 执行 `bash -n` 语法检查、`chmod +x` 以及 `--help` / `--dry-check` 静态校验（实测识别 `appVersion: 2.43.1`、`screen: unlocked`、`sidecarPid`、`runningInspect` 与 `targetT1Prefix` 正常）。
+- **看到什么**：脚本已按 PR #21 审阅意见修订完成并通过语法与 `--dry-check` 校验；**按指令暂未启动实际冷启动退出/重启流程**，等对话里明确说「可以跑」后再用 `nohup ~/refillme-test/bridge/probe/cold-start.sh --when-locked` 启动。
 - **重来一遍是不是一样**：待实际执行两遍后补充。
 
 ---
