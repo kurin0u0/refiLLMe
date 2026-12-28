@@ -135,10 +135,51 @@ struct TurnPayload: Decodable {
 struct ContextPayload: Decodable {
     struct Typed: Decodable { var type: String? }
 
+    /// What `permission_profile` says. Versions from 0.150 write it next to the sandbox, versions from 0.170 instead of it.
+    enum Profile: Equatable {
+        /// No sandbox at all.
+        case disabled
+        /// Codex builds the sandbox from a list of files and folders, which the old sandbox field sums up.
+        case restricted
+        /// Codex builds the sandbox, but every file stays open.
+        case allFiles
+        /// Someone else's sandbox (`external`), so we cannot see how much it opens, or a kind or a shape we do not know.
+        case unknown
+    }
+
     var turn_id: String?
     var sandbox_policy: Typed?
-    var permission_profile: Typed?
+    /// nil only when the field is left out, as versions before 0.150 do. There but null or of another shape is `.unknown`.
+    var permission_profile: Profile?
     var approval_policy: Approval?
+
+    private enum CodingKeys: String, CodingKey { case turn_id, sandbox_policy, permission_profile, approval_policy }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        turn_id = try values.decodeIfPresent(String.self, forKey: .turn_id)
+        sandbox_policy = try values.decodeIfPresent(Typed.self, forKey: .sandbox_policy)
+        approval_policy = try values.decodeIfPresent(Approval.self, forKey: .approval_policy)
+        // Not decodeIfPresent: it cannot tell a field that is left out from one that is null.
+        permission_profile = values.contains(.permission_profile)
+            ? (try? values.decode(ProfileFields.self, forKey: .permission_profile))?.profile ?? .unknown
+            : nil
+    }
+
+    /// Only the parts that tell how much is open.
+    private struct ProfileFields: Decodable {
+        var type: String?
+        var file_system: Typed?
+
+        var profile: Profile {
+            switch (type, file_system?.type) {
+            case ("disabled", _): .disabled
+            case ("managed", "restricted"): .restricted
+            case ("managed", "unrestricted"): .allFiles
+            default: .unknown
+            }
+        }
+    }
 
     /// When Codex asks the user first: a word, or one switch for each kind of question.
     struct Approval: Decodable, Equatable {
@@ -158,9 +199,15 @@ struct ContextPayload: Decodable {
     var access: Access {
         // First of all, because a word we do not know means that Codex has changed. Then nothing here is certain.
         guard approval_policy?.isKnown == true else { return .unreadable }
-        let sandbox = sandbox_policy?.type
-        if sandbox == "danger-full-access" || permission_profile?.type == "disabled" { return .full }
-        switch sandbox {
+        switch permission_profile {
+        case .disabled, .allFiles: return .full
+        // Before the sandbox: a kind we cannot see into may open more than the sandbox says.
+        case .unknown: return .unreadable
+        // Versions from 0.170 no longer write the sandbox, so their ordinary conversations end up unreadable: remind only.
+        case .restricted, nil: break
+        }
+        switch sandbox_policy?.type {
+        case "danger-full-access": return .full
         case "read-only", "workspace-write": return .limited
         default: return .unreadable
         }

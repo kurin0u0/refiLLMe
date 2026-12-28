@@ -36,10 +36,11 @@ public final class EventLog: @unchecked Sendable {
 
     /// Both files, oldest line first. Cleaned once more, because an earlier version that let more through may have written them.
     public var contents: String {
-        let text = lock.withLock {
-            [older, file].compactMap { try? Data(contentsOf: $0) }.map { String(decoding: $0, as: UTF8.self) }.joined()
+        let texts = lock.withLock {
+            [older, file].compactMap { try? Data(contentsOf: $0) }.map { String(decoding: $0, as: UTF8.self) }
         }
-        return text.split(separator: "\n").map { LogText.clean(String($0)) + "\n" }.joined()
+        // Each file by itself: the last line of the older one may have been cut short.
+        return texts.flatMap { $0.split(whereSeparator: \.isNewline) }.map { LogText.clean(String($0)) + "\n" }.joined()
     }
 
     public func add(_ progress: ConnectionTest.Progress, conversation: String) {

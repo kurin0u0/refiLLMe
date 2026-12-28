@@ -84,10 +84,14 @@ enum L {
         return line(seconds, "event_msg", #"{"type":"task_started",\#(attribution)"turn_id":"\#(turn)",\#(rootField)"started_at":\#(unix(seconds))}"#)
     }
 
-    static func context(_ turn: String, at seconds: Double, sandbox: String? = "workspace-write", approval: String? = #""on-request""#) -> String {
+    /// `profile` is the whole object, as newer versions write it next to the sandbox.
+    static func context(
+        _ turn: String, at seconds: Double, sandbox: String? = "workspace-write", approval: String? = #""on-request""#, profile: String? = nil
+    ) -> String {
         var fields = [#""turn_id":"\#(turn)""#]
         if let approval { fields.append(#""approval_policy":\#(approval)"#) }
         if let sandbox { fields.append(#""sandbox_policy":{"type":"\#(sandbox)"}"#) }
+        if let profile { fields.append(#""permission_profile":\#(profile)"#) }
         return line(seconds, "turn_context", "{" + fields.joined(separator: ",") + "}")
     }
 

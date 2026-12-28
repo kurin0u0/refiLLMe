@@ -8,6 +8,9 @@ private let later = start + 3600
 
 @Suite("One conversation")
 struct OneConversationTests {
+    /// The shape Codex writes for an ordinary sandbox, with the list of files and folders left empty.
+    static let restricted = #"{"type":"managed","file_system":{"type":"restricted","entries":[]},"network":"restricted"}"#
+
     @Test("L1: only a turn that ended at the quota is a stop")
     func endings() throws {
         let endings: [(String, [String], Bool)] = [
@@ -151,6 +154,42 @@ struct OneConversationTests {
         let fake = try FakeSessions()
         try fake.write("a", [
             L.meta("a"), L.started("t1", at: 10), L.context("t1", at: 10, sandbox: sandbox, approval: approval),
+            L.tokens(at: 40), L.outOfQuota("t1", at: 60),
+        ])
+        var reader = fake.reader()
+        _ = reader.scan(now: later)
+        #expect(reader.stops.first?.access == expected)
+    }
+
+    @Test("L9: the permission profile of newer versions: only a sandbox Codex builds from a list may stay limited", arguments: [
+        ("workspace-write" as String?, Self.restricted, Access.limited),
+        ("read-only", Self.restricted, .limited),
+        ("danger-full-access", Self.restricted, .full),
+        ("workspace-write", #"{"type":"disabled"}"#, .full),
+        // Versions from 0.170 write the profile alone.
+        (nil, #"{"type":"disabled"}"#, .full),
+        (nil, #"{"type":"managed","file_system":{"type":"unrestricted"},"network":"enabled"}"#, .full),
+        ("workspace-write", #"{"type":"managed","file_system":{"type":"unrestricted"},"network":"restricted"}"#, .full),
+        (nil, Self.restricted, .unreadable),
+        // Someone else's sandbox: we cannot see how much it opens.
+        ("workspace-write", #"{"type":"external","network":"restricted"}"#, .unreadable),
+        ("external-sandbox", #"{"type":"external","network":"restricted"}"#, .unreadable),
+        ("workspace-write", #"{"type":"managed","file_system":{"type":"something-new"},"network":"restricted"}"#, .unreadable),
+        ("workspace-write", #"{"type":"managed","network":"restricted"}"#, .unreadable),
+        ("workspace-write", #"{"type":"something-new"}"#, .unreadable),
+        ("workspace-write", "{}", .unreadable),
+        ("workspace-write", #"{"type":null}"#, .unreadable),
+        ("workspace-write", "null", .unreadable),
+        ("workspace-write", #""managed""#, .unreadable),
+        // What the profile does not know comes first: the sandbox can no longer make it full.
+        ("danger-full-access", #"{"type":"something-new"}"#, .unreadable),
+        ("danger-full-access", "{}", .unreadable),
+        ("danger-full-access", "null", .unreadable),
+    ])
+    func accessWithProfile(sandbox: String?, profile: String, expected: Access) throws {
+        let fake = try FakeSessions()
+        try fake.write("a", [
+            L.meta("a"), L.started("t1", at: 10), L.context("t1", at: 10, sandbox: sandbox, profile: profile),
             L.tokens(at: 40), L.outOfQuota("t1", at: 60),
         ])
         var reader = fake.reader()

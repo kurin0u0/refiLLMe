@@ -37,7 +37,7 @@ App 没有对外的接口，`docs/03-specs/api/` 这次不建。这里写三样�
 
 问法不对时，Codex 答 `-32600` 和 `Invalid request: …`，以后也可能是 `-32601`、`-32602`。自检靠这些看出接口变了。没登录、没有这个对话也是 `-32600` 或 `-32603`，但不是这个开头。
 
-日志里用到的字段：`session_meta` 的 `id`、`session_id`、`parent_thread_id`、`timestamp`、`cwd`、`cli_version`、`originator`、`source`、`thread_source`；`task_started`、`task_complete`、`turn_aborted` 的 `turn_id`、`root_turn_id`、`started_at`、`completed_at`、`error.codex_error_info`、`turn_attribution.turn_trigger`；`token_count` 的 `rate_limits`；`turn_context` 的 `sandbox_policy`、`approval_policy`、`permission_profile`。
+日志里用到的字段：`session_meta` 的 `id`、`session_id`、`parent_thread_id`、`timestamp`、`cwd`、`cli_version`、`originator`、`source`、`thread_source`；`task_started`、`task_complete`、`turn_aborted` 的 `turn_id`、`root_turn_id`、`started_at`、`completed_at`、`error.codex_error_info`、`turn_attribution.turn_trigger`；`token_count` 的 `rate_limits`；`turn_context` 的 `sandbox_policy`、`approval_policy`、`permission_profile`（`type` 和 `file_system.type`，0.170 起只有它，没有 `sandbox_policy`）。
 
 ## 3. 本机文件
 

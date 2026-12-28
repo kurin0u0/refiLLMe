@@ -196,10 +196,10 @@ public actor Runner {
         handle(.test(agent, conversation: conversation, .ends))
     }
 
-    /// Another tool may have turned up since the button was pressed, or the Mac may be about to sleep.
+    /// Another tool may have turned up since the button was pressed, or the Mac may be about to sleep. Or the app is quitting.
     private func mayTest(_ agent: Agent) -> Bool {
         engine.surroundings = hooks.surroundings()
-        return engine.obstacle(for: agent) == nil && !engine.settings.unmanaged.contains(agent)
+        return !engine.isQuitting && engine.obstacle(for: agent) == nil && !engine.settings.unmanaged.contains(agent)
     }
 
     private func isTestSettled(in conversation: String) -> Bool {
