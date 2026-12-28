@@ -2,9 +2,9 @@
 
 ## 三句话总结
 
-1. **加粗的几条对不对得上**：第 2 项（`lastUserInput` 标记）完全对得上，前提是必须带 `--as-user`；第 1 项（忙时 `send-message`）基本安全但有关键差异——不会打断正在运行的命令或流式输出、退出码为 `0`，但消息会排在当前步骤后并**在同回合内注入下一拍**（`invocationNum` 不归零，且紧接着的 `PreInvocation` 仍残留旧 `lastUserInput`，直到 `PostInvocation`/`Stop` 才更新）；第 3 项（刚点停止）按补充要求跳过留给 Claude；第 12 项（锁屏冷启动）脚本已写好并校验，按指令暂未启动运行。
-2. **方案里哪几句要改**：（a）第 3 节「认出是哪一次」需补两处边界：`Stop` hook 续跑及忙时排队注入都会让 `invocationNum` 续增不归零，且排队注入时 `PreInvocation` 里的 `lastUserInput` 滞后一拍；（b）第 3/4 节依赖 `--as-user` 与带时间戳标记非常关键，因为无 `--as-user` 的消息不会更新 `lastUserInput`（会残留旧标记）；（c）第 8 节「更新插件」不能只覆盖程序文件——单改 `sidecar.py` 不会热重启，必须同时更新 `plugin.json`（实测 138 ms 触发 `SIGINT` 重启）或让 sidecar 自退（约 1.1 s 重拉），且删插件文件夹不会自动清理 `sidecar_data/`；（d）第 9 节「空闲对话与标题」确认走后备方案（`get-conversation-metadata` 无标题也无运行状态，`agentapi` 无列出对话子命令）。
-3. **用掉了多少额度**：本次摸底在新建测试对话 `T1`、`T2` 及其 2 个子代理上共消耗 **52 次** `gemini-3.5-flash-lite` 模型调用（此外包含本负责人主会话本身的 Gemini Neon 对话消耗）。
+1. **加粗的几条对不对得上**：第 2 项（`lastUserInput` 标记）带 `--as-user` 时完全对得上；第 1 项（忙时 `send-message`）不会打断正在跑的命令或流式输出、退出码为 `0`，但消息会排在当前步骤后并在同回合注入下一拍（`invocationNum` 不归零，且紧接着的 `PreInvocation` 仍残留旧 `lastUserInput`，直到 `PostInvocation`/`Stop` 才更新）；**第 3 项（刚被用户点停止）对不上方案预期**——在界面点停止（`User cancelled agent execution`）时 **完全不触发 `Stop`（也不触发 `PostInvocation`）**，不过停止数分钟后再发 `send-message --as-user` 可以正常开启新回合；第 12 项（锁屏冷启动）脚本已按审阅修订并通过校验，待通知「可以跑」后再启动。
+2. **方案里哪几句要改**：（a）第 3 节「用户点停止是 `USER_CANCELED`」需修正——桌面版 2.43.1 点停止**不触发任何 `Stop` hook**，只会留下「开了 `PreInvocation` 但没有 `PostInvocation`/`Stop`」的悬空态（V1 后备方案查 `transcriptPath` 时也必须区分用户取消与额度中断）；（b）第 3 节「模型和权限不变」存在关键隐患——3/3 次实测表明，对 `new-conversation` 创建的对话在界面切换过模型后，不带 `--model` 调用 `send-message --as-user` 会退回创建时的 `staticConfig.planModel`（`gemini-3.5-flash-lite`），而非保留界面刚切过的模型，需核对并在契约决定是否显式透传 `--model=<modelName>`；（c）第 3 节「认出是哪一次」需补明：`Stop` 不含 `invocationNum`/`initialNumSteps`、`executionNum` 每回合归零，`Stop` 续跑与忙时排队注入都会让 `invocationNum` 续增不归零，且排队注入时 `PreInvocation` 的 `lastUserInput` 滞后一拍、无 `--as-user` 不更新 `lastUserInput`；（d）第 7/9 节：`send-message` 发往**已归档对话不报错且会真实开工**；`get-conversation-metadata` 的 `staticConfig` 是创建快照，界面改权限后不更新；（e）第 8/9 节：单改 `sidecar.py` 不会热重启，需改 `plugin.json`（实测 90~138 ms 触发 `SIGINT`）或自退（约 1.1 s），删插件不删 `sidecar_data/`；空闲对话与标题走后备方案。
+3. **用掉了多少额度**：本次摸底在新建测试对话 `T1`、`T2` 及其 2 个子代理上共消耗 **59 次**模型调用，包括 **55 次** `gemini-3.5-flash-lite`、**3 次** `gemini-4-hydrogen-medium`（含 1 次中途取消）与 **1 次** `claude-sonnet-5-5-medium`（此外包含本负责人主会话本身的 Gemini Neon 对话消耗）。
 
 ---
 
@@ -13,9 +13,12 @@
 - **对应单号**：Issue #17（来源：#15 合成方案 `docs/02-design/backend/antigravity-auto-continue-final-opus.md` 第 3、4、9 节；因本机无 `~/refillme-test/bridge/review-2`，直接从 GitHub 分支 `docs/antigravity-auto-continue-final-opus` 读取）
 - **本机桌面版版本**：Antigravity `2.43.1`（`CFBundleShortVersionString` / `CFBundleVersion`）
 - **测试插件与数据目录**：`~/.gemini/config/plugins/refillme-probe/`、`~/refillme-test/bridge/probe/`
-- **实测 `modelName` 原样抄录**：
-  - 使用 `--model=flash_lite` 创建的测试对话及子代理，在所有 hook（`SessionStart`、`PreInvocation`、`PostInvocation`、`Stop`）中 `modelName` 均为：`"gemini-3.5-flash-lite"`。
-  - 同一对话在 `agentapi get-conversation-metadata` 中 `staticConfig.cascadeConfig.plannerConfig.planModel` 为 `"MODEL_PLACEHOLDER_M198"`，而 `modelName` 字段为空字符串 `""`。
+- **实测 `modelName` 原样抄录（全部来自 hook 载荷）**：
+  - `--model=flash_lite`（测试对话与子代理）-> **`"gemini-3.5-flash-lite"`**（53 次 `PreInvocation`）
+  - 界面选择 Gemini Hydrogen Medium -> **`"gemini-4-hydrogen-medium"`**（3 次 `PreInvocation`）
+  - 界面选择 Claude Sonnet 5.5 Medium -> **`"claude-sonnet-5-5-medium"`**（1 次 `PreInvocation`）
+  - 注：在 `agentapi get-conversation-metadata` 中，`T1` 的 `staticConfig.cascadeConfig.plannerConfig.planModel` 始终为内部占位符 `"MODEL_PLACEHOLDER_M198"`、`modelName` 为 `""`，即使界面已切换模型也不会变。
+  - **额外发现（模型回退）**：`T1` 与 `T2` 在界面切为 `"gemini-4-hydrogen-medium"` 或 `"claude-sonnet-5-5-medium"` 后，由 sidecar 调用不带 `--model` 的 `agentapi send-message --as-user` 时，**3 次实测全部回退为创建时的 `"gemini-3.5-flash-lite"`**（2 次在 `T1`、1 次在 `T2`）。
 - **脱敏约定**：本文不含任何对话原文、真实对话 ID（统一以 `T1` / `T2` / `00000000-0000-0000-0000-000000000001` 等虚构编号指代）、本机绝对用户路径（统一写作 `~/`）或邮箱。
 
 ---
@@ -24,38 +27,38 @@
 
 ### 四种 hook 实测字段表
 
-基于 `hooks.jsonl` 累计 **132 条**事件统计（`SessionStart`: 2、`PreInvocation`: 50、`PostInvocation`: 50、`Stop`: 30；字段名由 hook 在每条事件中对 stdin JSON 顶层键全量采集）：
+基于 `hooks.jsonl` 累计 **151 条**事件统计（`SessionStart`: 2、`PreInvocation`: 57、`PostInvocation`: 56、`Stop`: 36；其中少 1 条 `PostInvocation` 与 `Stop` 对应第 3 项界面点停止未触发任何结束 hook；字段名由 hook 对 stdin JSON 顶层键全量采集）：
 
-| 字段名 | `SessionStart` (n=2) | `PreInvocation` (n=50) | `PostInvocation` (n=50) | `Stop` (n=30) | 备注 |
+| 字段名 | `SessionStart` (n=2) | `PreInvocation` (n=57) | `PostInvocation` (n=56) | `Stop` (n=36) | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| `artifactDirectoryPath` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
-| `conversationId` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
-| `cwd` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
-| `hookEventName` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
-| `lastUserInput` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段（子代理/空消息时键仍在、值为空） |
-| `modelName` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段，本测试均返回 `"gemini-3.5-flash-lite"` |
-| `rootConversationId` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段（主对话等于自身 ID，子代理等于主对话 ID） |
-| `transcriptPath` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
-| `workspacePaths` | 每次都有 (2/2) | 每次都有 (50/50) | 每次都有 (50/50) | 每次都有 (30/30) | 公共字段 |
-| `invocationNum` | 没有 (0/2) | 每次都有 (50/50) | 每次都有 (50/50) | **没有 (0/30)** | 仅 `PreInvocation` / `PostInvocation` 有 |
-| `initialNumSteps` | 没有 (0/2) | 每次都有 (50/50) | 每次都有 (50/50) | **没有 (0/30)** | 仅 `PreInvocation` / `PostInvocation` 有 |
-| `continuationActive` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有 |
-| `error` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有（无报错时键仍在、值为空字符串） |
-| `executionNum` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有，每个新回合从 `0` 起算 |
-| `fullyIdle` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有 |
-| `terminationReason` | 没有 (0/2) | 没有 (0/50) | 没有 (0/50) | 每次都有 (30/30) | 仅 `Stop` 有 |
+| `artifactDirectoryPath` | 每次都有 (2/2) | 每次都有 (57/57) | 每次都有 (56/56) | 每次都有 (36/36) | 公共字段 |
+| `conversationId` | 每次都有 (2/2) | 每次都有 (57/57) | 每次都有 (56/56) | 每次都有 (36/36) | 公共字段 |
+| `cwd` | 每次都有 (2/2) | 每次都有 (57/57) | 每次都有 (56/56) | 每次都有 (36/36) | 公共字段 |
+| `hookEventName` | 每次都有 (2/2) | 每次都有 (57/57) | 每次都有 (56/56) | 每次都有 (36/36) | 公共字段 |
+| `lastUserInput` | 每次都有 (2/2) | 每次都有 (57/57) | 每次都有 (56/56) | 每次都有 (36/36) | 公共字段（子代理/空消息时键仍在、值为空） |
+| `modelName` | 每次都有 (2/2) | 每次都有 (57/57) | 每次都有 (56/56) | 每次都有 (36/36) | 公共字段，实测见过 3 个模型名（见上文） |
+| `rootConversationId` | 每次都有 (2/2) | 每次都有 (57/57) | 每次都有 (56/56) | 每次都有 (36/36) | 公共字段（主对话等于自身 ID，子代理等于主对话 ID） |
+| `transcriptPath` | 每次都有 (2/2) | 每次都有 (57/57) | 每次都有 (56/56) | 每次都有 (36/36) | 公共字段 |
+| `workspacePaths` | 每次都有 (2/2) | 每次都有 (57/57) | 每次都有 (56/56) | 每次都有 (36/36) | 公共字段 |
+| `invocationNum` | 没有 (0/2) | 每次都有 (57/57) | 每次都有 (56/56) | **没有 (0/36)** | 仅 `PreInvocation` / `PostInvocation` 有 |
+| `initialNumSteps` | 没有 (0/2) | 每次都有 (57/57) | 每次都有 (56/56) | **没有 (0/36)** | 仅 `PreInvocation` / `PostInvocation` 有 |
+| `continuationActive` | 没有 (0/2) | 没有 (0/57) | 没有 (0/56) | 每次都有 (36/36) | 仅 `Stop` 有 |
+| `error` | 没有 (0/2) | 没有 (0/57) | 没有 (0/56) | 每次都有 (36/36) | 仅 `Stop` 有（无报错时键仍在、值为空字符串） |
+| `executionNum` | 没有 (0/2) | 没有 (0/57) | 没有 (0/56) | 每次都有 (36/36) | 仅 `Stop` 有，每个新回合从 `0` 起算 |
+| `fullyIdle` | 没有 (0/2) | 没有 (0/57) | 没有 (0/56) | 每次都有 (36/36) | 仅 `Stop` 有 |
+| `terminationReason` | 没有 (0/2) | 没有 (0/57) | 没有 (0/56) | 每次都有 (36/36) | 仅 `Stop` 有 |
 
 - **`Stop` 关键字段明确结论**：
-  - 有：`modelName`（30/30）、`lastUserInput`（30/30）、`error`（30/30）、`transcriptPath`（30/30）。
-  - **没有**：`invocationNum`（0/30）、`initialNumSteps`（0/30）。因为 `Stop` 没有 `initialNumSteps`，且 `executionNum` 每个新回合都从 `0` 重来，**`Stop` 自身无法靠 `initialNumSteps` 或 `executionNum` 认出是哪一次运行**，必须结合之前 `PreInvocation`/`PostInvocation` 记录的回合状态、`lastUserInput` 标记与时间戳来匹配。
-- **`terminationReason` 实测见过的所有取值**：截至本次提交前共 30 次 `Stop`，实测取值仅见过 `NO_TOOL_CALL`（30/30）；界面点击停止的取值（如 `USER_CANCELED`）待第 3 项补测后追加。
+  - 有：`modelName`（36/36）、`lastUserInput`（36/36）、`error`（36/36）、`transcriptPath`（36/36）。
+  - **没有**：`invocationNum`（0/36）、`initialNumSteps`（0/36）。因为 `Stop` 没有 `initialNumSteps`，且 `executionNum` 每个新回合都从 `0` 重来，**`Stop` 自身无法靠 `initialNumSteps` 或 `executionNum` 认出是哪一次运行**，必须结合之前 `PreInvocation`/`PostInvocation` 记录的回合状态、`lastUserInput` 标记与时间戳来匹配。
+- **`terminationReason` 实测见过的所有取值**：全部 36 次 `Stop` 实测取值仅见过 `NO_TOOL_CALL`（36/36）；第 3 项界面点停止并未触发任何 `Stop`（因此未见到 `USER_CANCELED`）。
 
 ### 旧的停下会不会再报一遍（`hooks.jsonl` 统计）
 
-对 2026-12-25 至 2026-12-28 间的全部 132 条 hook 记录与 `sidecar_info.jsonl` 进程记录交叉统计（覆盖 `T1`、`T2` 与 2 个子代理，期间经 sidecar 父进程 PID 变化证实覆盖 **3 次 Antigravity / language_server 重启**，3 次重启分别间隔约 7 秒、3 秒与 41 分钟，并在 3 天后重新继续 `T1`）：
+对 2026-12-25 至 2026-12-28 间的全部 151 条 hook 记录与 `sidecar_info.jsonl` 进程记录交叉统计（覆盖 `T1`、`T2` 与 2 个子代理，期间经 sidecar 父进程 PID 变化证实覆盖 **3 次 Antigravity / language_server 重启**，3 次重启分别间隔约 7 秒、3 秒与 41 分钟，并在 3 天后重新继续 `T1` 与 `T2`）：
 
-- **每个回合收到几次 `Stop`**：所有常规单步/多步回合均只收到 **1 次 `Stop`**；仅在 `Stop` hook 显式返回 `decision: "continue"`（第 4 项，2 次 `Stop`，中间夹 1 次 `PreInvocation`）或存在后台任务/异步子代理先让出（`fullyIdle: false`）待后台完成唤醒再结束（`fullyIdle: true`，中间夹 1 次新 `PreInvocation`）时出现多次 `Stop`。
-- **有没有前面没有 `PreInvocation` 的 `Stop`**：**0 次**（全部 30 次 `Stop` 之前都有对应的 `PreInvocation` 与 `PostInvocation`）。
+- **每个回合收到几次 `Stop`**：所有常规单步/多步回合均只收到 **1 次 `Stop`**；仅在 `Stop` hook 显式返回 `decision: "continue"`（第 4 项，2 次 `Stop`，中间夹 1 次 `PreInvocation`）或存在后台任务/异步子代理先让出（`fullyIdle: false`）待后台完成唤醒再结束（`fullyIdle: true`，中间夹 1 次新 `PreInvocation`）时出现多次 `Stop`；而**用户界面点停止的回合收到 0 次 `Stop`**（第 3 项）。
+- **有没有前面没有 `PreInvocation` 的 `Stop`**：**0 次**（全部 36 次 `Stop` 之前都有对应的 `PreInvocation` 与 `PostInvocation`）。
 - **有没有中间未夹 `PreInvocation` 的连续重复 `Stop`**：**0 次**。
 - **重启前后或隔天恢复后有没有旧的 `Stop` 重报**：**这几天没有看到**（覆盖 **3 次** Antigravity 重启）。
 
@@ -111,9 +114,25 @@
 
 ### 3. **（加粗项）刚被用户点了停止时，`send-message` 会怎样**
 
-- **试了什么**：按 `kurin0u0` 补充评论第 6 条跳过，留给 Claude 在桌面界面点击停止后测试。
-- **看到什么**：未执行（测试对话 `T1` 已就绪可供后续复用）。
-- **重来一遍是不是一样**：不适用。
+- **试了什么**：
+  1. 在 `hook.py` 为 `T1` 装好一次性双触发器（仅响应 `conversationId == T1` 且 `lastUserInput` 不以 `[refiLLMe` 开头的 `Stop`，第 1 次立即发 `--as-user` 消息，第 2 次隔 3 秒发，发完两次自动解除）。
+  2. **第 1 次界面输入（02:32 UTC，`gemini-4-hydrogen-medium`）**：用户在 `T1` 界面发不带标记的短输出任务，模型约 9.4 秒即正常答完，未能来得及点停止；触发器第 1 次在该正常 `Stop` 上立即发出带 `[refiLLMe 09:32]` 标记的 `--as-user` 消息。
+  3. **第 2 次界面输入并点停止（02:33 UTC，`gemini-4-hydrogen-medium`）**：用户在 `T1` 界面发长输出任务并在中途点击停止，界面显示 `User cancelled agent execution`，随后静待 1 分钟以上观察 `hooks.jsonl`、`refillme-test/agy/events.jsonl` 与触发器日志。
+  4. 确认点停止没有触发 `Stop` 后，手动解除触发器，并在停止约 7 分钟后（02:40 UTC）直接由 sidecar 对 `T1` 发送一条带 `[refiLLMe 09:41]` 标记的 `send-message --as-user` 消息，观察退出码、耗时及后续 `PreInvocation`/`PostInvocation`/`Stop`。
+- **看到什么**：
+  - **界面点击停止时（02:33 UTC）**：
+    - `T1` 在开始时正常触发了 `PreInvocation`（`invocationNum: 0`, `initialNumSteps: 103`, `modelName: "gemini-4-hydrogen-medium"`, `startsWithRefillme: false`）。
+    - **点击停止后，完全没有触发 `Stop` hook（也没有触发 `PostInvocation`）！** `refillme-probe/hooks.jsonl` 与独立只读插件 `refillme-test/agy/events.jsonl` 双向交叉核实，02:33 UTC 之后均无任何 `Stop` 记录（**并未见到 `USER_CANCELED`**）。
+    - **第 2 个触发器为何没发**：因为没有任何 `Stop` 事件到达，`item3_trigger.json` 停留在 `fires: 1, enabled: true`，未触发第 2 次发送（随后已手动置 `enabled: false` 解除）。
+  - **第 1 次触发（碰上正常 `Stop` 立即发，02:32 UTC）**：
+    - 触发 `Stop` 字段：`executionNum: 0`, `terminationReason: "NO_TOOL_CALL"`, `fullyIdle: true`, `continuationActive: false`, `modelName: "gemini-4-hydrogen-medium"`, `hasError: false`, `startsWithRefillme: false`。
+    - sidecar 发送结果：退出码 `0`，耗时 **`78 ms`**（从 `Stop` 到 `PreInvocation[0]` 共 `152 ms`，其中 `return -> PreInvocation` 仅 `47 ms`）；随后的 `PreInvocation[0]`（`initialNumSteps: 101`）、`PostInvocation[0]` 与 `Stop(NO_TOOL_CALL, fullyIdle: true)` 全部正常触发且携带 `[refiLLMe 09:32]` 标记。
+    - **顺带发现的模型回退**：虽然紧邻的前一轮在界面切到了 `gemini-4-hydrogen-medium`，但这次不带 `--model` 的 `send-message --as-user` 在 `PreInvocation` 里跑回成了 **`"gemini-3.5-flash-lite"`**。
+  - **用户点停止几分钟后再发 `send-message --as-user`（02:40 UTC）**：
+    - 退出码 **`0`**，耗时 **`98 ms`**，`stderr` 为空，`stdout` 正常返回 `sendMessage`。
+    - 返回后 **`40 ms`** 正常触发 `PreInvocation`（`invocationNum: 0`, `initialNumSteps: 105`, `startsWithRefillme: true`, `refillmeTag: "[refiLLMe 09:41]"`, `modelName: "gemini-3.5-flash-lite"`），随后 `PostInvocation`（+1136 ms）与 `Stop`（`NO_TOOL_CALL`, `fullyIdle: true`, `executionNum: 0`, `continuationActive: false`）全部正常完成——**停止后的对话没有锁死，可以正常开新回合**（同样出现了不带 `--model` 时回退到 `"gemini-3.5-flash-lite"` 的现象）。
+- **重来一遍是不是一样**：界面点停止测了 1 次（两套独立插件均证实 0 `Stop`）；「刚点停止瞬间（0~3 秒内）立刻发 `send-message`」因点停止不发 `Stop` 钩子而未能由 hook 自动触发（仅测到点停止数分钟后发送可正常开工）。
+- **方案影响**：方案第 3 节「用户点停止是 `USER_CANCELED`」与实测不符——桌面版 2.43.1 点停止根本不发 `Stop`，这意味着（1）不会因点停止误入额度等待队列；（2）但对话会滞留在「有 `PreInvocation` 无 `Stop`」的状态，V1 后备方案若走「开了回合没收到 `Stop` 就去翻 `transcriptPath`」时必须识别并排除用户取消，而 `probe/running/` 这类靠 `Stop` 删标记的机制也会留下残留。
 
 ---
 
@@ -211,8 +230,12 @@
   - **空消息**：
     - 传入空字符串 `""` 给真实对话 `T1`：**不会报错！**退出码 `0`，`stdout` 返回 `{"response":{"sendMessage":{"recipientId":"00000000-0000-0000-0000-000000000001","content":""}}}`，并且会真实触发一次模型调用（`PreInvocation` -> `PostInvocation` -> `Stop`，`lastUserInputPresent: false`）。（对编造 ID 传 `""` 则直接报 `NotFound`。）
     - 完全省略 `<content>` 参数：退出码 `1`，`stderr` 为空，`stdout` 返回 `{"response":{},"error":"usage: agentapi send-message ..."}`。
-  - **已归档对话**：**未试**。原因：`agentapi` 无归档子命令，本单约束「不调内部接口」且无人手动在桌面界面归档测试对话。
-- **重来一遍是不是一样**：编造 UUID 连续 2 次退出码和 JSON 错误格式完全一致；空字符串 `""` 会真实消耗模型调用故只测了 1 次以省额度。
+  - **已归档对话**：
+    - 在界面将 `T2` 归档后（02:37 UTC），通过 sidecar 对 `T2` 执行 `agentapi send-message --as-user`（带 `[refiLLMe 09:40]` 标记）：
+    - **不会报错，且会真实启动并完成一个新回合！**
+    - 退出码 **`0`**，耗时 **`75 ms`**，`stderr` 为空，`stdout` 正常返回 `{"response":{"sendMessage":{"recipientId":"00000000-0000-0000-0000-000000000002","content":"..."}}}`。
+    - 返回后 **`51 ms`** 触发 `PreInvocation`（`invocationNum: 0`, `initialNumSteps: 11`, `startsWithRefillme: true`, `refillmeTag: "[refiLLMe 09:40]"`, `modelName: "gemini-3.5-flash-lite"`，同样从界面此前用过的 `gemini-4-hydrogen-medium` 回退回了 `flash_lite`），随后正常触发 `PostInvocation` 与 `Stop(NO_TOOL_CALL, fullyIdle: true)`。
+- **重来一遍是不是一样**：编造 UUID 连续 2 次退出码和 JSON 错误格式完全一致；空字符串 `""` 与已归档对话均会真实消耗一次模型调用，故各实测 1 次以省额度。
 
 ---
 
@@ -244,10 +267,15 @@
   2. 检查 `T1` 两次 `agentapi get-conversation-metadata` 返回的配置字段。
   3. 核对 Antigravity 内置参考文档（`app.md`、`plans-and-billing.md`、`cli.md`、`plugin/SKILL.md`）。
 - **看到什么**：
-  - **磁盘上确认存在的分层位置**：
+  - **磁盘上确认存在的分层位置与 `T1` 权限切换前后实测对照**：
     - **全局层**：`~/.gemini/config/config.json`（权限 `0600`）。
     - **项目层**：`~/.gemini/config/projects/`（按项目存放配置文件；项目内另支持 `.agents/`）。
-    - **对话层**：`~/.gemini/antigravity/conversations/` 与 `~/.gemini/antigravity/annotations/`；此外对 `T1` 实测 `get-conversation-metadata` 看到 `staticConfig` 包含 `commandExecutionPolicy: "eager"`（可能即对话层权限字段，待第 3 步界面切换 `T1` 权限按钮后再次采集对比验证）、`enforcedWorkspaceValidation: false`、`codingAgent: {googleMode: true, agenticMode: false}`、`projectId`、`sourceMetadata.sidecar.config.agentPermissions`（`null`），以及模型字段 `cascadeConfig.plannerConfig.planModel: "MODEL_PLACEHOLDER_M198"`、`requestedModel: null`、`modelName: ""`。
+    - **对话层**：`~/.gemini/antigravity/conversations/` 与 `~/.gemini/antigravity/annotations/`。
+    - **界面三档权限实测（`T1` 从 `Auto (From settings)` 改到 `Request Review`）**：
+      - 界面可见三档：`Request Review`（在沙箱里跑命令，敏感操作先问）、`Auto`（自动决定命令跑不跑，默认继承时显示 `Auto (From settings)`）、`Turbo`（所有命令不受限制）。
+      - 改动前（`Auto (From settings)`）与改动后（`Request Review`）两次对 `T1` 调用 `agentapi get-conversation-metadata` 并逐字段比对：**返回的完整 JSON 逐字节完全一致（`before == after`），没有任何一个字段发生变化！**
+      - 其中 `staticConfig.commandExecutionPolicy` 始终为 `"eager"`，`enforcedWorkspaceValidation` 始终为 `false`，`codingAgent` 始终为 `{googleMode: true, agenticMode: false}`，`cascadeConfig.plannerConfig.planModel` 始终为 `"MODEL_PLACEHOLDER_M198"`，`requestedModel` 为 `null`，`modelName` 为 `""`。
+      - **结论**：`get-conversation-metadata` 的 `staticConfig` 只是**创建对话时的不可变快照**，**不能**反映用户在界面上修改过的实时对话级权限（也不能反映界面上切换过的模型）。
     - （CLI 版配置独立在 `~/.gemini/antigravity-cli/settings.json`。）
   - **Antigravity 内置参考文档写明的要点与字段名**（来自应用内置 `antigravity_guide/references/app.md`、`plans-and-billing.md`、`cli.md` 与 `plugin/SKILL.md`，属官方内置文档，非 Owner 私人数据）：
     - **全局设置与权限预设**（`app.md`、`plans-and-billing.md`）：
@@ -266,7 +294,7 @@
     - 以下具体落盘键名仍留待宿主机侧只读键名核对（不读值与 key）：
       1. 桌面版 `config.json` 与 `projects/*.json` 中权限预设（如 `TURBO`）、自定义「总是允许」规则（如 `command(*)`、`write_file(*)`）以及未设置层（缺字段、`null` 或无文件）的确切 JSON 嵌套键名；
       2. 桌面版「Enable AI credit overages」开关、当前套餐类型以及是否启用个人 BYOK API key 是否落盘在上述本地非凭证配置文件中（还是仅存于服务端/受保护登录状态）。
-- **重来一遍是不是一样**：`T1` 连续 3 次（含本次改动前基线）`get-conversation-metadata` 返回的 `staticConfig` 结构完全一致。
+- **重来一遍是不是一样**：`T1` 累计 4 次（含界面把权限从 `Auto` 改成 `Request Review` 的前后对照）`get-conversation-metadata` 返回的 `staticConfig` 逐字节完全一致，证实该接口不反映界面实时权限变更。
 
 ---
 
@@ -296,7 +324,9 @@
 - **试了什么**：
   1. **子任务第 1 次（快速子代理）**：让 `T1` 调用 `invoke_subagent` 启动 `research`（`flash_lite`）子代理直接回复结束，观察双边全部 hook 事件。
   2. **子任务第 2 次（慢速异步子代理）**：让 `T1` 调用 `invoke_subagent` 启动 `self`（`flash_lite`）子代理运行 `sleep 5`，主对话发起后立即结束本轮等待通知。
-  3. **`/goal`**：新建 `flash_lite` 测试对话 `T2` 并加入白名单，通过 `agentapi send-message --as-user` 发送以 `/goal ` 开头的短任务指令，核对 `hooks.jsonl` 与 `T2` 自身的 `transcript.jsonl`。
+  3. **`/goal`（两组对照）**：
+     - 对照 A（经 sidecar）：新建 `flash_lite` 测试对话 `T2` 并加入白名单，通过 `agentapi send-message --as-user` 发送以 `/goal ` 开头的短任务指令，核对 `hooks.jsonl` 与 `T2` 的 `transcript.jsonl`。
+     - 对照 B（真实界面斜杠命令，02:36 UTC）：用户在 `T2` 的桌面界面输入框选择弹出的 `/goal` 命令（说明为 `Run until the specified goal is completely finished`），使用 `Gemini Hydrogen Medium` 发送极小目标（直接回一句完成即可），观察该轮的全部 hook。
 - **看到什么**：
   - **子任务 `rootConversationId`**：子代理的 `SessionStart`、`PreInvocation`、`PostInvocation`、`Stop` 全部携带 `rootConversationId == T1` 且 `conversationId != rootConversationId`；主对话则 `conversationId == rootConversationId`。子代理 `lastUserInput` 为空。
   - **两边 `Stop` 先后与主对话 `fullyIdle`**：
@@ -307,9 +337,11 @@
       3. 子代理先触发 `Stop(fullyIdle: true)`。
       4. `178 ms` 后主对话触发最终 `Stop`，此时 **`fullyIdle` 才变为 `true`**。
   - **`/goal`**：
-    - 通过 `agentapi send-message --as-user` 发送 `/goal ...` **不会**激活桌面版的 `/goal` 斜杠命令模式，`T2` 的 `transcript.jsonl` 显示其被当作普通文本 `<USER_REQUEST>` 执行，仅触发一次 `Stop(executionNum: 0, continuationActive: false, fullyIdle: true)`。
-    - 因斜杠命令在 Antigravity 中仅限用户在 UI 输入框手动触发，未能在无界面操作下触发真实 UI `/goal` 的中间 `Stop`（同类 `Stop` 续跑循环的字段变化已在第 4 项用 `Stop` hook `decision: "continue"` 实测）。
-- **重来一遍是不是一样**：子任务实测 2 次（快/慢各 1 次），`rootConversationId` 规则与 `fullyIdle` 时机完全一致。
+    - **经 `agentapi send-message --as-user` 发 `/goal ...`（对照 A）**：**不会**激活桌面版的 `/goal` 斜杠命令模式，`T2` 的 `transcript.jsonl` 显示其被当作普通文本 `<USER_REQUEST>` 执行，仅触发 1 次 `Stop(executionNum: 0, continuationActive: false, fullyIdle: true)`。
+    - **真实桌面界面触发 `/goal`（对照 B，02:36 UTC，`modelName: "gemini-4-hydrogen-medium"`）**：
+      - 目标一次达成时，本轮仅触发 **1 次 `PreInvocation`**（`invocationNum: 0`, `initialNumSteps: 9`）、**1 次 `PostInvocation`** 与 **1 次 `Stop`**（耗时约 `2.14 s`）。
+      - 该次 `Stop` 字段：`executionNum: 0`、`continuationActive: false`、`terminationReason: "NO_TOOL_CALL"`、`fullyIdle: true`、`hasError: false`、`modelName: "gemini-4-hydrogen-medium"`——与普通单轮完成完全相同，未产生额外的中间续跑 `Stop`。（多轮 `Stop` hook 续跑的字段变化见第 4 项实测：首次 `Stop` `executionNum: 0, continuationActive: false`，续跑后 `PreInvocation` 的 `invocationNum` 不归零，二次 `Stop` 变为 `executionNum: 1, continuationActive: true`。）
+- **重来一遍是不是一样**：子任务实测 2 次（快/慢各 1 次），`rootConversationId` 规则与 `fullyIdle` 时机完全一致；`/goal` 界面一次达成实测 1 次（如需观察 `/goal` 多轮未达成时的中间 `Stop`，需设计故意多步迭代的 `/goal` 任务）。
 
 ---
 
