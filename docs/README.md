@@ -24,6 +24,7 @@
 ## 01 需求与规划
 
 - [PRD（Opus）](01-requirements/prd-opus.md)：目标、不做的事、12 个 User Story 和 62 条验收标准、12 月 23 日的实测结果、开发顺序、同类工具
+- [Antigravity 自动继续：摸底报告（Neon）](01-requirements/data-reports/antigravity-probe-neon.md)：桌面版 2.43.1 对 #15 方案第 3、4、9 节的 17 项实测结果（hook 字段、忙时/停止/归档发送、`--model` 与沙箱权限对照）
 
 ## 02 方案设计
 

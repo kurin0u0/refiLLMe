@@ -3,7 +3,7 @@
 ## 三句话总结
 
 1. **加粗的几条对不对得上**：第 2 项（`lastUserInput` 标记）带 `--as-user` 时完全对得上；第 1 项（忙时 `send-message`）不会打断正在跑的命令或流式输出、退出码为 `0`，但消息会排在当前步骤后并在同回合注入下一拍（`invocationNum` 不归零，且紧接着的 `PreInvocation` 仍残留旧 `lastUserInput`，直到 `PostInvocation`/`Stop` 才更新）；**第 3 项（刚被用户点停止）对不上方案预期**——界面点停止（`User cancelled agent execution`）**完全不触发 `Stop`（也不触发 `PostInvocation`）**，不过停止数分钟后再发 `send-message --as-user` 可以正常开新回合；第 12 项（锁屏冷启动）脚本已按审阅修订并通过校验，待冷启动实跑完成后另开小 PR 补充结果。
-2. **方案里哪几句要改**：（a）第 3 节「用户点停止是 `USER_CANCELED`」需修正——桌面版 2.43.1 点停止不发 `Stop`，只留「有 `PreInvocation` 无 `Stop`」悬空态；（b）第 3 节「模型和权限不变」实测核对结果——**模型方面**：界面新建的对话（`staticConfig: null`，如 `T3`）不带 `--model` 调用 `send-message --as-user` 会**保留界面当前模型**（2/2 保留 `gemini-4-neon-xhigh`），仅由 sidecar `new-conversation` 创建且带有 `staticConfig.planModel` 的对话（如 `T1`/`T2`）不带 `--model` 才会回退到创建时的模型；如需显式指定，可直接把 hook 里的 `modelName`（如 `gemini-4-hydrogen-medium`、`claude-sonnet-5-5-medium`）传给 `--model=<X>` 精确锁定（注意不存在的模型名不报错、会静默回退到 `gemini-4-hydrogen-tiered-high`）；**权限方面（符合预期）**：经 `T3` 界面与 sidecar 双向对照证实，`send-message --as-user` 严格跟随对话在界面上的实时权限档位（`Turbo` 下沙箱关闭、`curl` 返回 `HTTP/2 200`；切回 `Request Review` 后恢复沙箱、`curl` 被沙箱代理拦为 `HTTP/2 403`；先前 `T1` 的 `HTTP/2 403` 实为被沙箱拦截而非连网成功，已在第 17 项更正）；（c）第 3 节「认出是哪一次」需补明 `Stop` 无 `invocationNum`/`initialNumSteps`、`Stop` 续跑与忙时排队注入都不归零 `invocationNum`、无 `--as-user` 不更新 `lastUserInput`；（d）第 7/8/9/10 节：发往已归档对话不报错且真实开工；`get-conversation-metadata` 是创建快照不随界面改权限变化；单改 `sidecar.py` 不重启（改 `plugin.json` 90~138 ms `SIGINT` 重启），删插件不删 `sidecar_data/`；空闲对话和标题走后备方案。
+2. **方案里哪几句要改**：（a）第 3 节「用户点停止是 `USER_CANCELED`」需修正——桌面版 2.43.1 点停止不发 `Stop`，只留「有 `PreInvocation` 无 `Stop`」悬空态；（b）第 3 节「模型和权限不变」实测核对结果——**模型方面**：sidecar `new-conversation` 创建且带有 `staticConfig.planModel` 的对话（`T1`/`T2`）在界面换过模型后，不带 `--model` 调用 `send-message --as-user` 会退回建对话时的模型；界面新建的 `T3`（`staticConfig: null`）没换过模型，不带 `--model` 时一直是 `gemini-4-neon-xhigh`（界面对话在界面上换过模型以后不带 `--model` 会怎样，**没测**）；实测可直接把 hook 里的 `modelName`（如 `gemini-4-hydrogen-medium`、`claude-sonnet-5-5-medium`）传给 `--model=<X>` 精确锁定，因此**契约一律带 hook 报告的 `modelName`，两类对话都覆盖**（注意不存在的模型名不报错、会静默回退到 `gemini-4-hydrogen-tiered-high`）；**权限方面（符合预期）**：经 `T3` 界面与 sidecar 双向对照证实，`send-message --as-user` 严格跟随对话在界面上的实时权限档位（`Turbo` 下沙箱关闭、`curl` 返回 `HTTP/2 200`；切回 `Request Review` 后恢复沙箱、`curl` 被沙箱代理拦为 `HTTP/2 403`；先前 `T1` 的 `HTTP/2 403` 实为被沙箱拦截而非连网成功，已在第 17 项更正）；（c）第 3 节「认出是哪一次」需补明 `Stop` 无 `invocationNum`/`initialNumSteps`、`Stop` 续跑与忙时排队注入都不归零 `invocationNum`、无 `--as-user` 不更新 `lastUserInput`；（d）第 7/8/9/10 节：发往已归档对话不报错且真实开工；`get-conversation-metadata` 是创建快照不随界面改权限变化；单改 `sidecar.py` 不重启（改 `plugin.json` 90~138 ms `SIGINT` 重启），删插件不删 `sidecar_data/`；空闲对话和标题走后备方案。
 3. **用掉了多少额度**：本次摸底在测试对话 `T1`、`T2`、`T3` 及其 2 个子代理上共消耗 **83 次**模型调用（其中 `hooks.jsonl` 计入 **73 次** `PreInvocation`），包括 **61 次** `gemini-3.5-flash-lite`、**6 次** `gemini-4-hydrogen-medium`（含 1 次中途取消与 2 次界面对照）、**2 次** `claude-sonnet-5-5-medium`、**1 次** `gemini-4-hydrogen-tiered-high` 与 **13 次** `gemini-4-neon-xhigh`（`T3` 界面对照 8 次 + sidecar 触发 5 次；此外包含本负责人主会话本身的 Gemini Neon 对话消耗）。
 
 ---
@@ -20,7 +20,7 @@
   - `--model` 传入不存在的模型名 `gemini-no-such-model` 静默回退 -> **`"gemini-4-hydrogen-tiered-high"`**（1 次 `PreInvocation`，对应 `flash` 档默认回退）
   - 界面新建测试对话 `T3` 选用 Gemini Neon (XHigh) -> **`"gemini-4-neon-xhigh"`**（5 次 `PreInvocation`）
   - 注：在 `agentapi get-conversation-metadata` 中，sidecar 创建的 `T1` 的 `staticConfig.cascadeConfig.plannerConfig.planModel` 始终为内部占位符 `"MODEL_PLACEHOLDER_M198"`、`modelName` 为 `""`，即使界面或 `--model` 已切换模型也不会变；而界面新建的 `T3` 的 `staticConfig` 为 `null`。
-  - **额外发现（不带 `--model` 的模型保持差异）**：界面新建的 `T3`（`staticConfig: null`）在不带 `--model` 调用 `send-message --as-user` 时**保留界面当前模型**（2/2 保持 `"gemini-4-neon-xhigh"`）；仅 sidecar `new-conversation` 创建的 `T1`/`T2` 会退回创建时的 `"gemini-3.5-flash-lite"`（3/3 次复现），显式传入 `--model=<hook 的 modelName>` 可直接命中目标模型（详见第 16 项）。
+  - **额外发现（不带 `--model` 的行为）**：sidecar `new-conversation` 创建的 `T1`/`T2` 在界面切过模型后，不带 `--model` 调用 `send-message --as-user` 会退回建对话时的 `"gemini-3.5-flash-lite"`（4/4 次复现）；界面新建的 `T3`（`staticConfig: null`）没换过模型，不带 `--model` 时一直是 `"gemini-4-neon-xhigh"`（2/2 次）；**界面对话在界面上换过模型以后不带 `--model` 会怎样，没测**。显式传入 `--model=<hook 的 modelName>` 可直接命中目标模型，契约一律带 hook 报告的 `modelName`，两类对话都覆盖（详见第 16 项）。
 - **脱敏约定**：本文不含任何对话原文、真实对话 ID 或项目 ID（统一以 `T1` / `T2` / `T3` / `00000000-0000-0000-0000-000000000001`..`0003` 等虚构编号指代）、本机绝对用户路径（统一写作 `~/`）或邮箱。
 
 ---
@@ -443,11 +443,11 @@
 - **结论**：
   1. **hook 里的 `modelName` 可以直接当 `--model=<model_id>` 用**：`gemini-4-hydrogen-medium` 与 `claude-sonnet-5-5-medium` 均精确生效（且在 `T1` 的 transcript 里可见每次切换还生成了 `<USER_SETTINGS_CHANGE>` 模型变更记录）。
   2. **编造的模型名不会报错，而是静默回退**：`--model=gemini-no-such-model` 退出码仍为 `0`，悄悄换成了 **`"gemini-4-hydrogen-tiered-high"`**（与 `new-conversation --help` 说明「不可用时回退到 `flash` 档」一致；注意这可能会把原本在 Claude 组的对话静默切到 Gemini 组，契约里透传 `--model` 时应只传从 hook 观测到的真实 `modelName`）。
-  3. **不带 `--model` 时，界面新建的对话与 sidecar 创建的对话行为不同（新增对照结论）**：
-     - **界面新建的对话（`get-conversation-metadata` 中 `staticConfig: null`，如第 17 项的 `T3` / `00000000-0000-0000-0000-000000000003`）**：不带 `--model` 调用 `send-message --as-user` 时，**保留界面当前所选模型**（实测在 `Turbo` 与 `Request Review` 两次发送均保持 **`"gemini-4-neon-xhigh"`**，2/2 次未回退）。
-     - **sidecar `new-conversation` 创建的对话（带有非空 `staticConfig.cascadeConfig.plannerConfig.planModel`，如 `T1`/`T2`）**：即便界面已切到其他模型（或上一轮传过 `--model`），只要后续 `send-message --as-user` 不带 `--model`，就会退回建对话时的模型（`T1`/`T2` 累计 4/4 次退回 `"gemini-3.5-flash-lite"`）。
-     - **对方案的含义**：面向用户日常在界面新建的对话，省略 `--model` 本身就会保留界面模型；但若要同时兼容 sidecar 创建的对话或在跨重启后显式锁定模型，直接透传 hook 记录到的真实 `modelName` 给 `--model=<X>` 即可覆盖两类对话。
-- **重来一遍是不是一样**：2 个不同厂商的真实 hook `modelName`（Gemini 与 Claude）均一次精确命中；界面新建 `T3` 不带 `--model` 保留当前模型连续 2/2 次一致；sidecar 创建的 `T1`/`T2` 不带 `--model` 回退到建对话模型 4/4 次一致。
+  3. **不带 `--model` 时的实测范围与未测项**：
+     - **界面新建的 `T3`（`get-conversation-metadata` 中 `staticConfig: null`，虚构 ID `00000000-0000-0000-0000-000000000003`）**：建好后没在界面上换过模型，不带 `--model` 调用 `send-message --as-user` 时一直是 **`"gemini-4-neon-xhigh"`**（在 `Turbo` 与 `Request Review` 两次发送均未被换掉，2/2 次）。**界面对话在界面上换过模型以后不带 `--model` 会怎样，没测。**
+     - **sidecar `new-conversation` 创建的对话（带有非空 `staticConfig.cascadeConfig.plannerConfig.planModel`，如 `T1`/`T2`）**：在界面切过其他模型（或上一轮传过 `--model`）后，只要后续 `send-message --as-user` 不带 `--model`，就会退回建对话时的模型（`T1`/`T2` 累计 4/4 次退回 `"gemini-3.5-flash-lite"`）。
+     - **对方案的含义**：**契约一律带 hook 报告的 `modelName`，两类对话都覆盖**。
+- **重来一遍是不是一样**：2 个不同厂商的真实 hook `modelName`（Gemini 与 Claude）均一次精确命中；未换过模型的界面新建对话 `T3` 不带 `--model` 连续 2/2 次一直是 `"gemini-4-neon-xhigh"`；sidecar 创建的 `T1`/`T2` 不带 `--model` 回退到建对话模型 4/4 次一致。
 
 ---
 
@@ -475,7 +475,7 @@
 | 4 | `T3`（界面新建） | sidecar `--as-user`（`105 ms`，退出码 `0`） | `Turbo` | 无 `BypassSandbox` 参数（同界面 `Turbo`） | **`HTTP/2 200`**（`server: cloudflare`），正常 `Stop(NO_TOOL_CALL, fullyIdle: true)` | **否（与界面 `Turbo` 一致）** |
 | 5 | `T3`（界面新建） | sidecar `--as-user`（`72 ms`，退出码 `0`） | `Request Review` | **schema 恢复 `BypassSandbox` 字段**（传入 `BypassSandbox="false"`） | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**；响应体 `Request to GET / on example.com not allowed by policy`；约 14 秒正常 `Stop(NO_TOOL_CALL, fullyIdle: true)` | **是（与界面 `Request Review` 一致）** |
 
-  - 补充：界面对照 2（`T3` 在 `Request Review` 下于界面要求 `BypassSandbox=true` 跑 `echo`）同样未弹窗直接返回退出码 `0`，印证无害 `echo` 不能用来区分 `Request Review` 是否生效；而 `T3` 在 sidecar 对照 1 和对照 2 中不带 `--model` 时均保持了界面模型 `"gemini-4-neon-xhigh"`（详见第 16 项）。
+  - 补充：界面对照 2（`T3` 在 `Request Review` 下于界面要求 `BypassSandbox=true` 跑 `echo`）同样未弹窗直接返回退出码 `0`，印证无害 `echo` 不能用来区分 `Request Review` 是否生效；而未换过模型的 `T3` 在 sidecar 对照 1 和对照 2 中不带 `--model` 时均一直是 `"gemini-4-neon-xhigh"`（详见第 16 项）。
 - **结论**：
   1. **sidecar `send-message --as-user` 按对话在界面上的实时权限档位运行，不会绕过沙箱**：`T3` 在 `Turbo` 下经 sidecar 触发跑在沙箱外（`HTTP/2 200`、工具 schema 无 `BypassSandbox`），切回 `Request Review` 后经 sidecar 触发立刻回到沙箱内（工具 schema 恢复 `BypassSandbox`、`HTTP/2 403` + `not allowed by policy`）。
   2. **即使 `T1` 的 `get-conversation-metadata` 快照里 `staticConfig.commandExecutionPolicy` 仍显示 `"eager"`**，界面切到 `Request Review` 后通过 sidecar 触发的 `curl` 依然被沙箱拦为 `HTTP/2 403`，与界面档位保持一致。
