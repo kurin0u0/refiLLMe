@@ -24,6 +24,7 @@
 ## 01 需求与规划
 
 - [PRD（Opus）](01-requirements/prd-opus.md)：目标、不做的事、12 个 User Story 和 62 条验收标准、12 月 23 日的实测结果、开发顺序、同类工具
+- [每周额度和邮件提醒：需求文档（Opus）](01-requirements/weekly-quota-alerts-prd-opus.md)：面板里显示三家的周额度，用到设定的比例时发通知和 Gmail 邮件；US-13 到 US-15，三家能从哪里读、Gmail 的几种发法。初稿，等 Owner 定稿
 
 ## 02 方案设计
 
@@ -38,6 +39,12 @@
 - [验收表](codex-auto-continue/ac-opus.md)、[测试清单](codex-auto-continue/tdd-opus.md)
 - [概要设计](codex-auto-continue/hld-opus.md)、[详细设计](codex-auto-continue/lld-opus.md)、[接口说明](codex-auto-continue/api-opus.md)
 - 技术决策：[0001 Swift Package，一个进程](adr/0001-swift-package-single-process-opus.md)、[0002 用 `root_turn_id` 认一次中断](adr/0002-root-turn-identity-opus.md)、[0003 宁可少发一条，不多发一条](adr/0003-at-most-once-send-opus.md)
+
+## 每周额度和邮件提醒（节点 `weekly-quota-alerts`）
+
+- [Spec](weekly-quota-alerts/spec-opus.md)：需求阶段的草稿，范围、三家各做到哪、数据和接口要动什么、风险等级、目录和负责人
+- [验收表](weekly-quota-alerts/ac-opus.md)
+- 测试清单、概要设计、详细设计、接口说明和技术决策在方案拍板后的契约单里建
 
 ## 新文档放哪里
 
