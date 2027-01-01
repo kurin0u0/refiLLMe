@@ -35,3 +35,4 @@
 - 变更：茶屋里的 GPT 换成 [AI 算法对抗大赛](https://github.com/chen-006/meow-ai-arena) 的 GPT 大姐 Astra（MIT，角色形象设计参考：小叶子XIYZ（B 站）；美术和制作：喵了个猫了个咪了个猫），署名和 MIT 全文跟图片放在一起；大小姐和猫的头饰改回原作的菊花和四角星（#19）
 - 新增：[Antigravity 自动继续的合成方案](docs/02-design/backend/antigravity-auto-continue-final-opus.md)，合成自 Claude、Gemini、ChatGPT 三份独立写的方案。Owner 12 月 24 日拍板，还没有代码（#15，节点 antigravity-auto-continue）
 - 修复：Gemini 审 #16 时提的 3 处，和复审时又提的几处：新版本 Codex 的权限（`permission_profile`）先于沙箱看，不套沙箱或者所有文件都开着算完全访问，交给别的程序隔离（`external`）、没见过的种类、缺字段、`null` 都算读不出来，只提醒，沙箱写着什么都一样；导出日志时两份文件各自分行，旧的那份最后一行断了也不会和新的接在一起；App 正在退出时，测试按钮不再发消息。Codex 0.170 起日志里不再写沙箱，普通权限的对话现在只提醒，补上它的是 #20（#18，节点 codex-auto-continue）
+- 新增：[每周额度和邮件提醒的需求文档](docs/01-requirements/weekly-quota-alerts-prd-opus.md)：面板里显示 Codex、Antigravity、Claude 三家的周额度，用到设定的比例时发通知和 Gmail 邮件，3 个 User Story、30 条验收标准，Owner 1 月 1 日定稿，排 P1；节点的 [Spec](docs/weekly-quota-alerts/spec-opus.md) 和验收表；PRD 里「不做的事」「隐私」「联网」跟着改。还没有方案和代码（#23，节点 weekly-quota-alerts）
