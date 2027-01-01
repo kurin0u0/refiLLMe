@@ -25,6 +25,7 @@
 
 - [PRD（Opus）](01-requirements/prd-opus.md)：目标、不做的事、12 个 User Story 和 62 条验收标准、12 月 23 日的实测结果、开发顺序、同类工具
 - [每周额度和邮件提醒：需求文档（Opus）](01-requirements/weekly-quota-alerts-prd-opus.md)：面板里显示三家的周额度，用到设定的比例时发通知和 Gmail 邮件；US-13 到 US-15，三家能从哪里读、Gmail 的几种发法。Owner 2027-01-01 定稿，排 P1
+- [Antigravity 自动继续：摸底报告（Neon）](01-requirements/data-reports/antigravity-probe-neon.md)：桌面版 2.43.1 对 #15 方案第 3、4、9 节的 17 项实测结果（hook 字段、忙时/停止/归档发送、`--model` 与沙箱权限对照）
 
 ## 02 方案设计
 
