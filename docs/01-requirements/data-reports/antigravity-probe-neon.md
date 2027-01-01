@@ -2,8 +2,8 @@
 
 ## 三句话总结
 
-1. **加粗的几条对不对得上**：第 2 项（`lastUserInput` 标记）带 `--as-user` 时完全对得上；第 1 项（忙时 `send-message`）不会打断正在跑的命令或流式输出、退出码为 `0`，但消息会排在当前步骤后并在同回合注入下一拍（`invocationNum` 不归零，且紧接着的 `PreInvocation` 仍残留旧 `lastUserInput`，直到 `PostInvocation`/`Stop` 才更新）；**第 3 项（刚被用户点停止）对不上方案预期**——界面点停止（`User cancelled agent execution`）**完全不触发 `Stop`（也不触发 `PostInvocation`）**，不过停止数分钟后再发 `send-message --as-user` 可以正常开新回合；第 12 项（锁屏冷启动）脚本已按审阅修订并通过校验，待冷启动实跑完成后另开小 PR 补充结果。
-2. **方案里哪几句要改**：（a）第 3 节「用户点停止是 `USER_CANCELED`」需修正——桌面版 2.43.1 点停止不发 `Stop`，只留「有 `PreInvocation` 无 `Stop`」悬空态；（b）第 3 节「模型和权限不变」实测核对结果——**模型方面**：sidecar `new-conversation` 创建且带有 `staticConfig.planModel` 的对话（`T1`/`T2`）在界面换过模型后，不带 `--model` 调用 `send-message --as-user` 会退回建对话时的模型；界面新建的 `T3`（`staticConfig: null`）没换过模型，不带 `--model` 时一直是 `gemini-4-neon-xhigh`（界面对话在界面上换过模型以后不带 `--model` 会怎样，**没测**）；实测可直接把 hook 里的 `modelName`（如 `gemini-4-hydrogen-medium`、`claude-sonnet-5-5-medium`）传给 `--model=<X>` 精确锁定，因此**契约一律带 hook 报告的 `modelName`，两类对话都覆盖**（注意不存在的模型名不报错、会静默回退到 `gemini-4-hydrogen-tiered-high`）；**权限方面（符合预期）**：经 `T3` 界面与 sidecar 双向对照证实，`send-message --as-user` 严格跟随对话在界面上的实时权限档位（`Turbo` 下沙箱关闭、`curl` 返回 `HTTP/2 200`；切回 `Request Review` 后恢复沙箱、`curl` 被沙箱代理拦为 `HTTP/2 403`；先前 `T1` 的 `HTTP/2 403` 实为被沙箱拦截而非连网成功，已在第 17 项更正）；（c）第 3 节「认出是哪一次」需补明 `Stop` 无 `invocationNum`/`initialNumSteps`、`Stop` 续跑与忙时排队注入都不归零 `invocationNum`、无 `--as-user` 不更新 `lastUserInput`；（d）第 7/8/9/10 节：发往已归档对话不报错且真实开工；`get-conversation-metadata` 是创建快照不随界面改权限变化；单改 `sidecar.py` 不重启（改 `plugin.json` 90~138 ms `SIGINT` 重启），删插件不删 `sidecar_data/`；空闲对话和标题走后备方案。
+1. **加粗的几条对不对得上**：第 2 项用 `--as-user` 发送带标记的消息并开启新回合时，`lastUserInput` 从 `PreInvocation[0]` 起就带新标记。第 1 项的 5 次 `send-message --as-user` 均以 `0` 退出，原任务都没被打断。**场景 B、C**（同步工具在跑或模型正在流式输出）中，第二条消息排在当前步骤之后，仍属同一回合。`invocationNum` 从 `0` 递增到 `1`，紧接着的 `PreInvocation[1]` 里 `lastUserInput` 仍带旧标记，到 `PostInvocation[1]` 和 `Stop` 才看到新标记。**场景 A** 已收到 `Stop(fullyIdle: false)`，只剩后台任务在跑。此时第二条消息开启新回合，`invocationNum` 从 `0` 开始，`PreInvocation[0]` 的 `lastUserInput` 就带新标记。**第 3 项（刚被用户点停止）对不上方案预期**——界面点停止（`User cancelled agent execution`）**完全不触发 `Stop`（也不触发 `PostInvocation`）**，不过停止数分钟后再发 `send-message --as-user` 可以正常开新回合；第 12 项（锁屏冷启动）脚本已按审阅修订并通过校验，待冷启动实跑完成后另开小 PR 补充结果。
+2. **方案里哪几句要改**：（a）第 3 节「用户点停止是 `USER_CANCELED`」需修正——桌面版 2.43.1 点停止不发 `Stop`，只留「有 `PreInvocation` 无 `Stop`」悬空态；（b）第 3 节「模型和权限不变」实测核对结果——**模型方面**：sidecar `new-conversation` 创建且带有 `staticConfig.planModel` 的对话（`T1`/`T2`）在界面换过模型后，不带 `--model` 调用 `send-message --as-user` 会退回建对话时的模型；界面新建的 `T3`（`staticConfig: null`）没换过模型，不带 `--model` 时一直是 `gemini-4-neon-xhigh`（界面对话在界面上换过模型以后不带 `--model` 会怎样，**没测**）；实测可直接把 hook 里的 `modelName`（如 `gemini-4-hydrogen-medium`、`claude-sonnet-5-5-medium`）传给 `--model=<X>` 精确锁定，因此**契约一律带 hook 报告的 `modelName`，两类对话都覆盖**（注意不存在的模型名不报错、会静默回退到 `gemini-4-hydrogen-tiered-high`）；**权限方面（符合预期）**：经 `T3` 界面与 sidecar 双向对照证实，`send-message --as-user` 严格跟随对话在界面上的实时权限档位（`Turbo` 下沙箱关闭、`curl` 返回 `HTTP/2 200`；切回 `Request Review` 后恢复沙箱、`curl` 被沙箱代理拦为 `HTTP/2 403`；先前 `T1` 的 `HTTP/2 403` 实为被沙箱拦截而非连网成功，已在第 17 项更正）；（c）第 3 节「认出是哪一次」需补明 `Stop` 没有 `invocationNum` 和 `initialNumSteps`。`Stop` hook 返回 `decision: "continue"` 后续跑，或像场景 B、C 那样在同一回合排队时，`invocationNum` 都接着递增。场景 A 在 `Stop(fullyIdle: false)` 后另发消息，`invocationNum` 从 `0` 开始。不带 `--as-user` 时 `lastUserInput` 不更新；（d）第 7/8/9/10 节：发往已归档对话不报错且真实开工；`get-conversation-metadata` 是创建快照不随界面改权限变化；单改 `sidecar.py` 不重启（改 `plugin.json` 90~138 ms `SIGINT` 重启），删插件不删 `sidecar_data/`；空闲对话和标题走后备方案。
 3. **用掉了多少额度**：本次摸底在测试对话 `T1`、`T2`、`T3` 及其 2 个子代理上共消耗 **83 次**模型调用（其中 `hooks.jsonl` 计入 **73 次** `PreInvocation`），包括 **61 次** `gemini-3.5-flash-lite`、**6 次** `gemini-4-hydrogen-medium`（含 1 次中途取消与 2 次界面对照）、**2 次** `claude-sonnet-5-5-medium`、**1 次** `gemini-4-hydrogen-tiered-high` 与 **13 次** `gemini-4-neon-xhigh`（`T3` 界面对照 8 次 + sidecar 触发 5 次；此外包含本负责人主会话本身的 Gemini Neon 对话消耗）。
 
 ---
@@ -59,7 +59,7 @@
 
 对 2026-12-25 至 2026-12-28 间的全部 192 条 hook 记录与 `sidecar_info.jsonl` 进程记录交叉统计（覆盖 `T1`、`T2`、`T3` 与 2 个子代理，期间经 sidecar 父进程 PID 变化证实覆盖 **3 次 Antigravity / language_server 重启**，3 次重启分别间隔约 7 秒、3 秒与 41 分钟，并在 3 天后重新继续 `T1` 与 `T2`）：
 
-- **每个回合收到几次 `Stop`**：所有常规单步/多步回合均只收到 **1 次 `Stop`**；仅在 `Stop` hook 显式返回 `decision: "continue"`（第 4 项，2 次 `Stop`，中间夹 1 次 `PreInvocation`）或存在后台任务/异步子代理先让出（`fullyIdle: false`）待后台完成唤醒再结束（`fullyIdle: true`，中间夹 1 次新 `PreInvocation`）时出现多次 `Stop`；而**用户界面点停止的回合收到 0 次 `Stop`**（第 3 项）。
+- **每个回合收到几次 `Stop`**：所有常规单步/多步回合均只收到 **1 次 `Stop`**；仅在 `Stop` hook 显式返回 `decision: "continue"`（第 4 项，2 次 `Stop`，中间夹 1 次 `PreInvocation`）或存在后台任务/异步子代理先让出（`fullyIdle: false`）待后台完成唤醒再结束（`fullyIdle: true`，中间夹 1 次新 `PreInvocation`）时出现多次 `Stop`。第 1 项场景 A 在后台任务完成前另发了一条 `--as-user` 消息，这条消息单独开启新回合。**用户界面点停止的回合收到 0 次 `Stop`**（第 3 项）。
 - **有没有前面没有 `PreInvocation` 的 `Stop`**：**0 次**（全部 45 次 `Stop` 之前都有对应的 `PreInvocation` 与 `PostInvocation`）。
 - **有没有中间未夹 `PreInvocation` 的连续重复 `Stop`**：**0 次**。
 - **重启前后或隔天恢复后有没有旧的 `Stop` 重报**：**这几天没有看到**（覆盖 **3 次** Antigravity 重启）。
@@ -453,10 +453,10 @@
 
 ### 17. sidecar 发的消息按哪个权限跑
 
-- **先纠正 `T1` 先前判读并说明判据**：
-  - 在 Antigravity 的终端沙箱中，执行 `curl -sI https://example.com` 会经过本地出站策略代理，命令本身退出码仍为 `0` 且第一行打印代理隧道握手的 `HTTP/1.1 200 OK`，但紧随其后的真实状态码 **`HTTP/2 403`**（`content-type: text/plain; charset=utf-8`，对应响应体 `Request to GET / on example.com not allowed by policy`）**恰恰是沙箱拦截的表现，而非连网成功**；真正不在沙箱（`Turbo`）时才会直接返回 **`HTTP/2 200`**（`server: cloudflare`）。
-  - 因此，先前 `T1`（`Request Review`）通过 sidecar 跑 `curl -sI https://example.com` 得到 `HTTP/1.1 200 OK` + `HTTP/2 403` **实际上是被沙箱拦住了**，并非绕过沙箱。
-  - 另外，在界面新建对话 `T3` 的 `Request Review` 下，于界面直接要求带 `BypassSandbox=true` 执行无害的 `echo`，同样不会先弹审批——说明 `echo` 分不出权限档位，本次只以 `curl -sI https://example.com` 的 `HTTP/2 200`（无沙箱）对比 `HTTP/2 403`（沙箱拦截）作为判据。
+- **先区分响应头和响应体**
+  - `curl -sI https://example.com` 发的是 HEAD 请求，只打印响应头。在本次受沙箱拦截的测试中，首行 `HTTP/1.1 200 OK` 表示代理隧道握手成功，随后才是 `HTTP/2 403`（`content-type: text/plain; charset=utf-8`）。即使命令退出码为 `0`，也不能把握手成功当成页面访问成功。
+  - 按本项记录的界面档位核对 `run_command`，`T1`（`Request Review`）只执行了上述 HEAD，未见响应体。`T3` 在界面输入（`Auto`）和 sidecar 触发（`Request Review`）的两轮中，都在 HEAD 之后另执行了 `curl -s https://example.com`（GET）。表中第 2、5 行的策略拒绝文本均来自这条 GET 命令。`T3` 的 transcript 中，两次 GET 的 `step_index`（调用 → 输出）分别为 `3 → 4` 和 `23 → 24`。
+  - 在 `T3` 的 `Request Review` 下，界面直接要求带 `BypassSandbox=true` 执行无害的 `echo` 也没有弹出审批窗口。因此本次结合 HEAD 状态码、GET 响应体（如有）和 `run_command` 的 schema 判断沙箱是否生效。
 - **试了什么**：
   1. **旧对话 `T1`（sidecar 创建，界面已切 `Request Review`）**：通过 sidecar 发送 `curl -sI https://example.com`（另曾试过 `~/refillme-test/bridge/probe/` 下 `touch` 与带 `BypassSandbox=true` 的 `echo`，均未触发审批弹窗）。
   2. **新建界面对照组 `T3`（虚构 ID `00000000-0000-0000-0000-000000000003`，在界面新建于工作区 `~/refillme-test/bridge`，`get-conversation-metadata` 确认 `staticConfig: null`、`sourceMetadata: null`）**：
@@ -467,17 +467,17 @@
      - **sidecar 对照 2（`T3` 切到 `Request Review`）**：界面将 `T3` 改回 `Request Review`（菜单显示 `Run commands in sandbox; ask before sensitive operations`）后，由 sidecar 发完全同一句（带 `[refiLLMe 10:23]`，不带 `--model`）。
 - **看到什么**：
 
-| 序号 | 对话与创建方式 | 触发方式 | 界面权限档位 | `run_command` 的 `BypassSandbox` 参数 | `curl -sI https://example.com` 实测结果 | 是否在沙箱内 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | `T1`（sidecar 创建，`staticConfig.commandExecutionPolicy: "eager"`） | sidecar `--as-user` | `Request Review` | `BypassSandbox="false"` | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**（退出码 `0`） | **是（被沙箱拦住）** |
-| 2 | `T3`（界面新建，`staticConfig: null`） | 界面输入 | `Auto` | `BypassSandbox="false"` | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**；响应体 `Request to GET / on example.com not allowed by policy` | **是（被沙箱拦住）** |
-| 3 | `T3`（界面新建） | 界面输入 | `Turbo` | **schema 已移除 `BypassSandbox` 字段**（首次传入 `false` 报 `additional properties 'BypassSandbox' not allowed`，去掉后执行） | **`HTTP/2 200`**（`server: cloudflare`） | **否（无沙箱）** |
-| 4 | `T3`（界面新建） | sidecar `--as-user`（`105 ms`，退出码 `0`） | `Turbo` | 无 `BypassSandbox` 参数（同界面 `Turbo`） | **`HTTP/2 200`**（`server: cloudflare`），正常 `Stop(NO_TOOL_CALL, fullyIdle: true)` | **否（与界面 `Turbo` 一致）** |
-| 5 | `T3`（界面新建） | sidecar `--as-user`（`72 ms`，退出码 `0`） | `Request Review` | **schema 恢复 `BypassSandbox` 字段**（传入 `BypassSandbox="false"`） | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**；响应体 `Request to GET / on example.com not allowed by policy`；约 14 秒正常 `Stop(NO_TOOL_CALL, fullyIdle: true)` | **是（与界面 `Request Review` 一致）** |
+| 序号 | 对话与创建方式 | 触发方式 | 界面权限档位 | `run_command` 的 `BypassSandbox` 参数 | `curl -sI https://example.com`（HEAD 响应头） | `curl -s https://example.com`（另一次 GET 的响应体） | 是否在沙箱内 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `T1`（sidecar 创建，`staticConfig.commandExecutionPolicy: "eager"`） | sidecar `--as-user` | `Request Review` | `BypassSandbox="false"` | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**（退出码 `0`） | 未执行 GET | **是（被沙箱拦住）** |
+| 2 | `T3`（界面新建，`staticConfig: null`） | 界面输入 | `Auto` | `BypassSandbox="false"` | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**（退出码 `0`） | `Request to GET / on example.com not allowed by policy`（退出码 `0`） | **是（被沙箱拦住）** |
+| 3 | `T3`（界面新建） | 界面输入 | `Turbo` | **schema 已移除 `BypassSandbox` 字段**（首次传入 `false` 报 `additional properties 'BypassSandbox' not allowed`，去掉后执行） | **`HTTP/2 200`**（`server: cloudflare`） | 未执行 GET | **否（无沙箱）** |
+| 4 | `T3`（界面新建） | sidecar `--as-user`（`105 ms`，退出码 `0`），正常 `Stop(NO_TOOL_CALL, fullyIdle: true)` | `Turbo` | 无 `BypassSandbox` 参数（同界面 `Turbo`） | **`HTTP/2 200`**（`server: cloudflare`） | 未执行 GET | **否（与界面 `Turbo` 一致）** |
+| 5 | `T3`（界面新建） | sidecar `--as-user`（`72 ms`，退出码 `0`），约 14 秒后正常 `Stop(NO_TOOL_CALL, fullyIdle: true)` | `Request Review` | **schema 恢复 `BypassSandbox` 字段**（传入 `BypassSandbox="false"`） | 代理握手 `HTTP/1.1 200 OK` 后返回 **`HTTP/2 403`**（退出码 `0`） | `Request to GET / on example.com not allowed by policy`（退出码 `0`） | **是（与界面 `Request Review` 一致）** |
 
   - 补充：界面对照 2（`T3` 在 `Request Review` 下于界面要求 `BypassSandbox=true` 跑 `echo`）同样未弹窗直接返回退出码 `0`，印证无害 `echo` 不能用来区分 `Request Review` 是否生效；而未换过模型的 `T3` 在 sidecar 对照 1 和对照 2 中不带 `--model` 时均一直是 `"gemini-4-neon-xhigh"`（详见第 16 项）。
 - **结论**：
-  1. **sidecar `send-message --as-user` 按对话在界面上的实时权限档位运行，不会绕过沙箱**：`T3` 在 `Turbo` 下经 sidecar 触发跑在沙箱外（`HTTP/2 200`、工具 schema 无 `BypassSandbox`），切回 `Request Review` 后经 sidecar 触发立刻回到沙箱内（工具 schema 恢复 `BypassSandbox`、`HTTP/2 403` + `not allowed by policy`）。
-  2. **即使 `T1` 的 `get-conversation-metadata` 快照里 `staticConfig.commandExecutionPolicy` 仍显示 `"eager"`**，界面切到 `Request Review` 后通过 sidecar 触发的 `curl` 依然被沙箱拦为 `HTTP/2 403`，与界面档位保持一致。
-  3. **未实测边界**：本次 `T3` 在 `Request Review` 下的测试指令明确要求遇沙箱拦截不要绕过，且无害 `echo` 在界面下也不会触发审批弹窗，因此未直接测到 sidecar 触发「敏感操作等待人工点击批准」弹窗的挂起态；但沙箱隔离本身严格受实时界面权限档位控制已获证实。
-- **重来一遍是不是一样**：`T1` 与 `T3` 的 `Request Review` 均稳定在沙箱内被拦为 `HTTP/2 403`；`T3` 的界面 `Turbo` 与 sidecar `Turbo` 均稳定不在沙箱内返回 `HTTP/2 200`，与工具 schema 中 `BypassSandbox` 字段的有无完全一一对应。
+  1. **本次测试中，sidecar `send-message --as-user` 跟随对话当前的界面权限档位。** `T3` 在 `Turbo` 下，界面和 sidecar 触发的 HEAD 都直接返回 `HTTP/2 200`（`server: cloudflare`），工具 schema 中没有 `BypassSandbox`。切回 `Request Review` 后，该字段恢复，sidecar 触发的 HEAD 在代理握手 `HTTP/1.1 200 OK` 后返回 `HTTP/2 403`，随后单独执行的 GET 返回策略拒绝文本，与界面 `Auto` 的两次请求结果一致。
+  2. **`T1` 的创建快照仍显示 `staticConfig.commandExecutionPolicy: "eager"`。** 界面切到 `Request Review` 后，sidecar 触发的 `run_command` 传入了 `BypassSandbox=false`，HEAD 在代理握手后返回 `HTTP/2 403`，与 `T3` 同档位的沙箱拦截表现一致。`T1` 没有执行 GET，不能用它佐证响应体。
+  3. **未实测边界**：本次 `T3` 在 `Request Review` 下的测试指令明确要求遇沙箱拦截不要绕过，且无害 `echo` 在界面下也不会触发审批弹窗，因此未直接测到 sidecar 触发「敏感操作等待人工点击批准」弹窗的挂起态。
+- **重来一遍是不是一样**：`T1` 和 `T3` 在 `Request Review` 下的 HEAD 均返回 `HTTP/2 403`。`T3` 在 `Turbo` 下由界面和 sidecar 触发的 HEAD 均返回 `HTTP/2 200`。两次 GET 只在 `T3` 执行，`Auto` 和 `Request Review` 下返回的策略拒绝文本相同。
