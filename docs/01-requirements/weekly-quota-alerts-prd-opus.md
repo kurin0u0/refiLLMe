@@ -1,16 +1,16 @@
 # 每周额度和邮件提醒：需求文档（Opus）
 
-2026-12-30 · 初稿，等 Owner 定稿、排优先级 · 需求 [#22](https://github.com/kurin0u0/refiLLMe/issues/22) · 节点 `weekly-quota-alerts`：[Spec](../weekly-quota-alerts/spec-opus.md)、[验收表](../weekly-quota-alerts/ac-opus.md)
+2026-12-30 起草，Owner 2027-01-01 定稿，排 P1（在 Antigravity 自动继续之前）· 需求 [#22](https://github.com/kurin0u0/refiLLMe/issues/22) · 节点 `weekly-quota-alerts`：[Spec](../weekly-quota-alerts/spec-opus.md)、[验收表](../weekly-quota-alerts/ac-opus.md)
 
 refiLLMe 的面板里显示 Codex、Antigravity、Claude 三家这一周的额度用了多少、什么时候重置。用到用户自己选的比例时，比如 14% 或 20%，发一封邮件到用户的 Gmail。
 
-这份接着 [PRD](prd-opus.md) 往下编号，从 US-13 开始。PRD 里的规则照旧适用，有几处要跟着改，见[和现有要求的关系](#和现有要求的关系)。现在只有需求，还没有方案和代码。
+这份接着 [PRD](prd-opus.md) 往下编号，从 US-13 开始。PRD 里的规则照旧适用，有几处已经跟着改了，见[和现有要求的关系](#和现有要求的关系)。现在只有需求，还没有方案和代码。
 
 ## 背景与问题
 
 三家都有周额度，用完以后要等好几天才重置：
 
-- **Codex：** Plus 和 Business Standard 有 5 小时和周两种额度，Pro 和 Business Premium 只有周额度。12 月起 ChatGPT 和 Codex [共用一份](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)。
+- **Codex：** Plus 和 Business Standard 有 5 小时和周两种额度，Pro 和 Business Premium 只有周额度。ChatGPT 和 Codex [共用一份](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)。
 - **Antigravity：** 免费版和 AI Plus 只有周额度，AI Pro 和 Ultra 每 5 小时刷新，上面还有一个周上限，[同一组模型共用](https://antigravity.google/docs/plans/)。
 - **Claude：** 付费套餐都有周额度，[所有模型共用一份](https://support.claude.com/en/articles/11647753)，有的套餐另有一份 Fable 的周额度，每周在账号固定的时间重置。
 
@@ -28,7 +28,7 @@ refiLLMe 的面板里显示 Codex、Antigravity、Claude 三家这一周的额�
 
 ## 目标和成功指标
 
-下面的数字是建议值，Owner 定稿时可以改。
+下面的数字是建议值，方案阶段可以再调。
 
 | 目标 | 要达到 | 怎么看 |
 | --- | --- | --- |
@@ -102,15 +102,15 @@ refiLLMe 的面板里显示 Codex、Antigravity、Claude 三家这一周的额�
 
 ## 和现有要求的关系
 
-Owner 定稿以后，PRD 里这几处跟着改。
+Owner 定稿以后，PRD 里这几处已经跟着改了，只有 1.5 等方案拍板后再定。
 
-| PRD 里的 | 这个需求之后 | 怎么改 |
+| PRD 里的 | 这个需求之后 | PRD 改了什么 |
 | --- | --- | --- |
-| 不做的事：用量统计图表 | 还是不做图表，只显示这一周的数字 | 加一句，指向本文 |
-| 通用要求「联网」：App 自己不连服务器，只调用本机的 Codex 和 Antigravity | 用户打开邮件提醒以后，App 会连 Gmail 发信。仍然没有 refiLLMe 自己的服务器 | 改成「只在用户打开邮件提醒后连 Gmail」 |
+| 不做的事：用量统计图表 | 还是不做图表，只显示这一周的数字 | 加了一句「每周额度只显示这一周的数字」 |
+| 通用要求「联网」：App 自己不连服务器，只调用本机的 Codex 和 Antigravity | 用户打开邮件提醒以后，App 会连 Gmail 发信。仍然没有 refiLLMe 自己的服务器 | 改成「平时只调用本机的 Codex 和 Antigravity，用户打开邮件提醒以后再连 Gmail 发信」 |
 | 1.5 全程不要求输入密码或 API key | 首次设置照旧。接 Gmail 时可能要粘贴一次 Google 的应用专用密码，看方案选哪种办法 | 方案拍板后再定 |
-| 通用要求「隐私」：不读登录凭证，不收集数据 | 照旧。三家的登录凭证一样不读；Gmail 的授权是用户专门给 refiLLMe 的，只存钥匙串 | 加一句 |
-| 不做的事：Claude Code | 还是不做自动继续，只读周额度 | 改成「不做 Claude 的自动继续」 |
+| 通用要求「隐私」：不读登录凭证，不收集数据 | 照旧。三家的登录凭证一样不读；Gmail 的授权是用户专门给 refiLLMe 的，只存钥匙串 | 写明三家的凭证都不读，加了 Gmail 授权这一句 |
+| 不做的事：Claude Code | 还是不做自动继续，只读周额度 | 改成「Claude Code 的自动继续」 |
 | 6.4 通知只写对话名，不写对话内容 | 额度提醒连对话名也不写 | 不用改 |
 
 按[协作流程第 7 节](../00-workflow/collaboration-process-opus.md#7-合进-main-以后预发验收上线)，让 App 联网算「动防火墙」，本机设置加字段算「改库」，发布这个功能时都要 Owner 手动批准。
@@ -140,7 +140,7 @@ Owner 定稿以后，PRD 里这几处跟着改。
 
 ## 待定的事
 
-**要 Owner 定的：** 定稿，排优先级。
+**Owner 定了的：** 2027-01-01 定稿，排 P1，排在 Antigravity 自动继续之前。
 
 **留给方案阶段的：**
 
@@ -154,7 +154,7 @@ Owner 定稿以后，PRD 里这几处跟着改。
 
 按[协作流程](../00-workflow/collaboration-process-opus.md)：
 
-1. Owner 定稿、排优先级，在 [#22](https://github.com/kurin0u0/refiLLMe/issues/22) 的标题里写上 `[P0]` 到 `[P3]`。
-2. Claude 领需求，给 Gemini 开数据需求单，在真机上摸清 Antigravity 和 Claude 的周额度能从哪里读，只用官方写明的方式。
+1. Owner 定稿、排优先级：2027-01-01 定为 P1，[#22](https://github.com/kurin0u0/refiLLMe/issues/22) 的标题已经写上。
+2. Owner 说开工以后，Claude 领需求，给 Gemini 开数据需求单，在真机上摸清 Antigravity 和 Claude 的周额度能从哪里读，只用官方写明的方式。
 3. 三方各写一份方案，Claude 合成，Owner 拍板范围和排期。
 4. 出设计稿（面板里的「本周额度」和设置页），Gemini 审交互和文案。契约单补齐 TDD、HLD、LLD、接口说明和 ADR，再拆单开发。

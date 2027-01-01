@@ -24,7 +24,7 @@
 ## 01 需求与规划
 
 - [PRD（Opus）](01-requirements/prd-opus.md)：目标、不做的事、12 个 User Story 和 62 条验收标准、12 月 23 日的实测结果、开发顺序、同类工具
-- [每周额度和邮件提醒：需求文档（Opus）](01-requirements/weekly-quota-alerts-prd-opus.md)：面板里显示三家的周额度，用到设定的比例时发通知和 Gmail 邮件；US-13 到 US-15，三家能从哪里读、Gmail 的几种发法。初稿，等 Owner 定稿
+- [每周额度和邮件提醒：需求文档（Opus）](01-requirements/weekly-quota-alerts-prd-opus.md)：面板里显示三家的周额度，用到设定的比例时发通知和 Gmail 邮件；US-13 到 US-15，三家能从哪里读、Gmail 的几种发法。Owner 2027-01-01 定稿，排 P1
 
 ## 02 方案设计
 

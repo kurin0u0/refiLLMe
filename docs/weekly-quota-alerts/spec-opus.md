@@ -1,6 +1,6 @@
 # 每周额度和邮件提醒：Spec（Opus）
 
-- 节点：`weekly-quota-alerts`。需求阶段的草稿：Owner 还没定稿，方案还没写，写代码之前按合成方案补齐。
+- 节点：`weekly-quota-alerts`。Owner 2027-01-01 定稿需求，排 P1。方案还没写，这一份是需求阶段的草稿，写代码之前按合成方案补齐。
 - 来源：[需求文档](../01-requirements/weekly-quota-alerts-prd-opus.md)，需求 [#22](https://github.com/kurin0u0/refiLLMe/issues/22)。
 - 其他文档：[验收表](ac-opus.md)。TDD、HLD、LLD、接口说明和 ADR 在方案拍板后的契约单里建（[规则 4](../00-workflow/agent-workflow.md#规则-4开发节点按需求算)）。
 
