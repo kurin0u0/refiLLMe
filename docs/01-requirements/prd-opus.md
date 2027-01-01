@@ -32,10 +32,10 @@ Codex 和 Antigravity 用完 5 小时额度后，正在跑的任务会停在半�
 第一版不做这些：
 
 - 绕过或延长额度，自动购买额度
-- Claude Code，它自带这个功能
+- Claude Code 的自动继续，它自带这个功能
 - Codex 和 Antigravity 的命令行版和编辑器版，等桌面版稳定后再加
 - Windows 和 Linux
-- 用量统计图表，[cc-bar](https://github.com/nanvon/cc-bar) 等现成工具已经在做
+- 用量统计图表，[cc-bar](https://github.com/nanvon/cc-bar) 等现成工具已经在做。每周额度只显示这一周的数字（US-13）
 - 多账号切换
 
 ## 怎么接上两家
@@ -65,7 +65,7 @@ Antigravity [条款第 6 节](https://antigravity.google/terms)和[官方 FAQ](h
 
 ## User Story 和 AC
 
-US-1 到 US-10 是第一版必须做的，US-11 和 US-12 在正式发布前补上。每条 AC 都能单独测，测过就打勾。
+US-1 到 US-10 是第一版必须做的，US-11 和 US-12 在正式发布前补上。US-13 起是之后加的需求，写在[每周额度和邮件提醒](weekly-quota-alerts-prd-opus.md)里。每条 AC 都能单独测，测过就打勾。
 
 ### US-1 首次设置
 
@@ -199,8 +199,8 @@ US-1 到 US-10 是第一版必须做的，US-11 和 US-12 在正式发布前补�
 | --- | --- |
 | 系统 | macOS 14 以上，Apple 芯片 |
 | 技术 | 用 Swift 和 SwiftUI 原生开发，用户不用另装 Python 或 Node |
-| 隐私 | 不读登录凭证，不收集数据；日志只记对话 ID、时间和结果 |
-| 联网 | App 自己不连服务器，只调用本机的 Codex 和 Antigravity |
+| 隐私 | 不读 Codex、Antigravity 和 Claude 的登录凭证，不收集数据；日志只记对话 ID、时间和结果。Gmail 的授权是用户专门给 refiLLMe 的，只存在钥匙串里（US-15） |
+| 联网 | App 没有自己的服务器，平时只调用本机的 Codex 和 Antigravity；用户打开邮件提醒以后，再连 Gmail 发信（US-15） |
 | 语言 | 第一版就有中文和英文，界面和默认消息都跟随系统语言 |
 | 隔离 | Codex 和 Antigravity 两部分互相独立，一家改版不影响另一家 |
 
